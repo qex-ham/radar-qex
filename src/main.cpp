@@ -250,7 +250,12 @@ void setup()
 
   // initialise LGFX + screen
   tft.init();
-  tft.setRotation(0); // portrait
+  // portrait; "opposite" flips it 180 so the footer sits away from the USB connector
+  tft.setRotation(configServer.GetStoredString("orientation", "usb") == "opposite" ? 2 : 0);
+
+  // backlight brightness (stored as a 10-100 percentage; floor at 10 so the screen never goes black)
+  int brightnessPct = constrain(configServer.GetStoredString("brightness", "100").toInt(), 10, 100);
+  tft.setBrightness((uint8_t)((brightnessPct * 255) / 100));
 
   // touch calibration: apply this panel's stored values, or run the on-screen corner-tap routine
   // on first boot (no values stored yet). Holding a finger on the screen during boot forces a

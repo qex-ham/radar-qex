@@ -23,6 +23,7 @@ namespace JsonParser {
         a.spi = state[15].isNull() ? false : state[15].as<bool>();
         a.positionSource = state[16].isNull() ? 0 : state[16].as<int>();
         a.category = state[17].isNull() ? "" : String(state[17].as<int>());
+        a.military = false; // OpenSky /states/all does not expose a military flag
 
         return a;
     }
@@ -67,6 +68,9 @@ Aircraft ParseAdsbLolAircraft(const JsonVariant& obj)
     a.positionSource = type.indexOf("mlat") >= 0 ? 2 : (type.indexOf("tisb") >= 0 ? 3 : 0);
 
     a.category = obj["category"].isNull() ? "" : obj["category"].as<String>();
+
+    // dbFlags is a readsb/tar1090 bitmask: bit 0 (value 1) = military, 2=interesting, 4=PIA, 8=LADD
+    a.military = obj["dbFlags"].isNull() ? false : (obj["dbFlags"].as<int>() & 1) != 0;
 
     return a;
 }

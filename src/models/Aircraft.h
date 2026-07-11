@@ -27,6 +27,7 @@ struct Aircraft {
     bool   spi;             // special purpose indicator flag
     int    positionSource;  // 0=ADS-B, 1=ASTERIX, 2=MLAT, 3=FLARM (best-effort on adsb.lol)
     String category;        // aircraft category: OpenSky gives a number ("3"), adsb.lol a code ("A5")
+    bool   military;        // military aircraft flag; only adsb.lol reports it (dbFlags bit 0), false on OpenSky
 };
 
 namespace JsonParser {

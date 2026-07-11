@@ -10,6 +10,7 @@
 #include "OpenSkyAuthTokenHandler.h"
 #include "LGFX.h"
 #include "PlaneIcons.h"
+#include "HelicopterIcons.h"
 #include "StatusLed.h"
 
 class AircraftManager
@@ -56,6 +57,8 @@ private:
     void DrawAircraftIcon(LGFX_Sprite& backbuffer, int x, int y, const TrackedAircraft& tracked) const;
     uint32_t AltitudeColor(float altitudeMeters) const;
     bool IsEmergencySquawk(const String& squawk) const;
+    bool IsHelicopter(const TrackedAircraft& tracked) const;
+    bool IsMilitary(const TrackedAircraft& tracked) const;
     uint32_t AircraftColor(const TrackedAircraft& tracked) const;
     void DrawAircraftDetailScreen(const Aircraft& aircraft) const;
     void DrawAircraftLostScreen(const String& icao24) const;

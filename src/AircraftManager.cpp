@@ -296,6 +296,19 @@ bool AircraftManager::IsEmergencySquawk(const String& squawk) const
     return squawk == "7500" || squawk == "7600" || squawk == "7700";
 }
 
+bool AircraftManager::IsHelicopter(const TrackedAircraft& tracked) const
+{
+    // rotorcraft category code: OpenSky numbers it "8", adsb.lol uses the ADS-B code "A7"
+    const String& c = tracked.state.category;
+    return c == "8" || c == "A7";
+}
+
+bool AircraftManager::IsMilitary(const TrackedAircraft& tracked) const
+{
+    // only adsb.lol populates this (dbFlags bit 0); always false on OpenSky
+    return tracked.state.military;
+}
+
 uint32_t AircraftManager::AircraftColor(const TrackedAircraft& tracked) const
 {
     if (IsEmergencySquawk(tracked.state.squawk))
@@ -508,9 +521,45 @@ void AircraftManager::DrawAircraftIcon(LGFX_Sprite& backbuffer, int x, int y, co
     float heading = fmodf(tracked.state.trueTrack, 360.0f);
     if (heading < 0) heading += 360.0f;
 
-    // bucket into one of 4 cardinal directions (90 degree quadrants, centred on N/E/S/W)
+    const uint32_t color = AircraftColor(tracked);
+
+    // military aircraft get a distinct red marker: a filled circle for rotorcraft,
+    // otherwise a heading-oriented triangle. Both are drawn as filled primitives
+    // (not bitmaps) so the triangle can point in the exact direction of travel.
+    if (IsMilitary(tracked)) {
+        const uint32_t militaryColor = lgfx::color888(255, 0, 0);
+
+        if (IsHelicopter(tracked)) {
+            backbuffer.fillCircle(x, y, 5, militaryColor);
+            return;
+        }
+
+        const float rad = radians(heading);
+        const float ax = sinf(rad),  ay = -cosf(rad); // "ahead" unit vector (north = up)
+        const float rx = cosf(rad),  ry = sinf(rad);  // "right" unit vector (90 deg clockwise)
+
+        constexpr float FRONT = 6.0f;  // nose distance from centre
+        constexpr float BACK = 4.0f;   // tail distance from centre
+        constexpr float HALF_W = 4.0f; // half the tail width
+
+        const int noseX  = x + (int)lroundf(ax * FRONT);
+        const int noseY  = y + (int)lroundf(ay * FRONT);
+        const int leftX  = x + (int)lroundf(-ax * BACK - rx * HALF_W);
+        const int leftY  = y + (int)lroundf(-ay * BACK - ry * HALF_W);
+        const int rightX = x + (int)lroundf(-ax * BACK + rx * HALF_W);
+        const int rightY = y + (int)lroundf(-ay * BACK + ry * HALF_W);
+
+        backbuffer.fillTriangle(noseX, noseY, leftX, leftY, rightX, rightY, militaryColor);
+        return;
+    }
+
+    // helicopters use a single non-directional rotor glyph, so heading is irrelevant;
+    // fixed-wing icons bucket into one of 4 cardinal directions (90 degree quadrants,
+    // centred on N/E/S/W)
     const uint16_t* icon;
-    if (heading >= 315.0f || heading < 45.0f)
+    if (IsHelicopter(tracked))
+        icon = helicopter;
+    else if (heading >= 315.0f || heading < 45.0f)
         icon = planeUp;
     else if (heading < 135.0f)
         icon = planeRight;
@@ -523,7 +572,6 @@ void AircraftManager::DrawAircraftIcon(LGFX_Sprite& backbuffer, int x, int y, co
 
     // icon bitmaps only encode shape (on/off per pixel), so recolour on the fly
     // instead of pushing their baked-in fixed green
-    const uint32_t color = AircraftColor(tracked);
     for (int row = 0; row < PLANE_ICON_SIZE; row++) {
         for (int col = 0; col < PLANE_ICON_SIZE; col++) {
             if (pgm_read_word(&icon[row * PLANE_ICON_SIZE + col]) == PLANE_ICON_TRANSPARENT) continue;
