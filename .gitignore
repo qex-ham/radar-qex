@@ -75,5 +75,8 @@ nbproject
 *.zip
 *.rar
 
+# ...except the published installer, which is what GitHub Pages serves
+!docs/*.zip
+
 # Claude Code local state
 .claude/
