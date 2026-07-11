@@ -1,0 +1,567 @@
+#include "ConfigurationWebServer.h"
+#include "CityMapManager.h"
+#include <ESPmDNS.h>
+#include <SD.h>
+
+static constexpr const char* SD_CONFIG_PATH = "/microradar_config.json";
+
+// HTML stored in flash
+// %PLACEHOLDER% tokens are substituted at serve time by the template processor
+static const char CONFIG_HTML[] PROGMEM = R"(
+<html>
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Configure Micro Radar</title>
+        <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.0"></script>
+    </head>
+    <body class="font-mono bg-gray-900 text-green-500 min-h-screen p-4 sm:p-0 text-md sm:text-sm">
+        <fieldset class="border border-green-500 p-5 w-full max-w-2xl mx-auto sm:m-10">
+            <legend class="px-2">Configure Micro Radar</legend>
+
+            <form id="cfg" action="/save" method="POST" class="flex flex-col gap-4 sm:gap-2">
+
+                <div class="flex flex-col sm:flex-row gap-4 sm:gap-5">
+                    <label class="flex flex-col sm:flex-row gap-2 flex-1">
+                        <span>Latitude:</span>
+                        <input
+                            name="latitude"
+                            type="number"
+                            min="-90"
+                            step="0.000001"
+                            max="90"
+                            value='%LATITUDE%'
+                            class="border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                    </label>
+
+                    <label class="flex flex-col sm:flex-row gap-2 flex-1">
+                        <span>Longitude:</span>
+                        <input
+                            name="longitude"
+                            type="number"
+                            min="-180"
+                            step="0.000001"
+                            max="180"
+                            value='%LONGITUDE%'
+                            class="border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                    </label>
+                </div>
+
+                <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Radius (in &deg;):</span>
+                    <input
+                        name="radius"
+                        type="number"
+                        min="0.000001"
+                        step="0.000001"
+                        max="2.499999"
+                        value='%RADIUS%'
+                        class="flex-1 border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                </label>
+
+                <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Timezone (UTC offset):</span>
+                    <input
+                        name="tz-offset"
+                        type="number"
+                        min="-12"
+                        step="0.5"
+                        max="14"
+                        value='%TZ_OFFSET%'
+                        class="flex-1 border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                </label>
+
+                <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Footer text:</span>
+                    <input
+                        name="footer"
+                        value='%FOOTER%'
+                        class="flex-1 border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                </label>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Data source:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="data-source" value="opensky" %DATASOURCE_OPENSKY% class="accent-green-500">
+                        <span>OpenSky</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="data-source" value="adsblol" %DATASOURCE_ADSBLOL% class="accent-green-500">
+                        <span>adsb.lol</span>
+                    </label>
+                </div>
+
+                <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>OpenSkyAPI Client ID:</span>
+                    <input
+                        name="opensky-id"
+                        value='%OPENSKY_ID%'
+                        class="flex-1 border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                </label>
+
+                <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>OpenSkyAPI Client Secret:</span>
+                    <input
+                        name="opensky-secret"
+                        value='%OPENSKY_SECRET%'
+                        class="flex-1 border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                </label>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Weather source:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="weather-source" value="openweathermap" %WEATHERSOURCE_OWM% class="accent-green-500">
+                        <span>OpenWeatherMap</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="weather-source" value="open-meteo" %WEATHERSOURCE_OPENMETEO% class="accent-green-500">
+                        <span>Open-Meteo</span>
+                    </label>
+                </div>
+
+                <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>OpenWeatherMap API Key (not needed for Open-Meteo):</span>
+                    <input
+                        name="owm-key"
+                        value='%OWM_KEY%'
+                        class="flex-1 border border-green-500 bg-gray-900 w-full px-3 py-2 text-lg sm:text-base sm:px-1 sm:py-0">
+                </label>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Wind direction:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="wind-format" value="degrees" %WINDFORMAT_DEGREES% class="accent-green-500">
+                        <span>Degrees</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="wind-format" value="cardinal" %WINDFORMAT_CARDINAL% class="accent-green-500">
+                        <span>Cardinal points</span>
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-4 sm:justify-between">
+                    <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                        <span>Radar sweep:</span>
+                        <input
+                            name="scanline"
+                            type="checkbox"
+                            %SCANLINE%
+                            class="px-3 sm:px-1 accent-green-500">
+                    </label>
+                    <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                        <span>Aircraft Info:</span>
+                        <input
+                            name="infotext"
+                            type="checkbox"
+                            %INFOTEXT%
+                            class="px-3 sm:px-1 accent-green-500">
+                    </label>
+                    <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                        <span>Directional Aircraft:</span>
+                        <input
+                            name="triangle"
+                            type="checkbox"
+                            %TRIANGLE%
+                            class="px-3 sm:px-1 accent-green-500">
+                    </label>
+                    <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                        <span>City Map:</span>
+                        <input
+                            name="citymap"
+                            type="checkbox"
+                            %CITYMAP%
+                            class="px-3 sm:px-1 accent-green-500">
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Save configuration to:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="storage-location" value="internal" %STORAGE_INTERNAL% class="accent-green-500">
+                        <span>Internal memory</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="storage-location" value="sd" %STORAGE_SD% %SD_DISABLED% class="accent-green-500">
+                        <span>SD card%SD_UNAVAILABLE_HINT%</span>
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                    <span>City map (fetched from OpenStreetMap, kept on the SD card)%SD_UNAVAILABLE_HINT%:</span>
+                    <button
+                        id="citymap-refresh-btn"
+                        type="button"
+                        %SD_DISABLED%
+                        class="bg-green-500 text-black px-4 py-3 text-lg sm:text-base sm:px-2 sm:py-0 cursor-pointer disabled:opacity-50 disabled:cursor-default">
+                        Refresh from internet
+                    </button>
+                </div>
+                <div id="citymap-refresh-result" class="px-1"></div>
+
+                <div class="flex flex-col sm:flex-row gap-4 sm:gap-5">
+                    <input
+                        id="save-btn"
+                        type="submit"
+                        value="Save"
+                        class="bg-green-500 text-black mt-4 px-4 py-3 text-lg sm:text-base sm:px-2 sm:py-0 self-start cursor-pointer disabled:opacity-50 disabled:cursor-default">
+
+                        <div id="result" class="mt-4 px-1 sm:px-10"></div>
+                </div>
+            </form>
+        </fieldset>
+
+        <fieldset class="border border-red-500 p-5 w-full max-w-2xl mx-auto sm:mx-10 mt-4">
+            <legend class="px-2 text-red-500">Danger Zone</legend>
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                <span>Change WiFi network:</span>
+                <button
+                    id="wifi-reset-btn"
+                    type="button"
+                    class="bg-red-500 text-black px-4 py-3 text-lg sm:text-base sm:px-2 sm:py-0 cursor-pointer disabled:opacity-50 disabled:cursor-default">
+                    Reset WiFi &amp; Restart
+                </button>
+            </div>
+            <div id="wifi-reset-result" class="mt-2 px-1"></div>
+        </fieldset>
+
+        <script>
+            document.getElementById('cfg').addEventListener('submit', function(e) {
+                e.preventDefault();
+                // the device restarts mid-request to apply the new config, so the HTTP response
+                // may never arrive - disable the button and show a message immediately instead
+                // of waiting on it (which is what made the button look unresponsive).
+                const btn = document.getElementById('save-btn');
+                btn.disabled = true;
+                btn.value = 'Saving...';
+                document.getElementById('result').textContent = 'Saved - device is restarting...';
+                fetch(this.action, { method: 'POST', body: new FormData(this) }).catch(() => {});
+            });
+
+            document.getElementById('wifi-reset-btn').addEventListener('click', function() {
+                if (!confirm('This will erase the saved WiFi network and restart the device. You will need to connect to the "MicroRadar-Setup" hotspot to choose a new network. Continue?')) return;
+                this.disabled = true;
+                document.getElementById('wifi-reset-result').textContent = 'WiFi credentials cleared - device is restarting...';
+                fetch('/wifi-reset', { method: 'POST' }).catch(() => {});
+            });
+
+            document.getElementById('citymap-refresh-btn').addEventListener('click', function() {
+                const btn = this;
+                const resultEl = document.getElementById('citymap-refresh-result');
+                btn.disabled = true;
+                resultEl.textContent = 'Requesting...';
+                // a successful fetch stages the outline then restarts the device to write it to
+                // the SD card, so the connection may drop before the response arrives - that's
+                // treated as success too, not an error.
+                fetch('/city-map-refresh', { method: 'POST' })
+                    .then(r => r.text())
+                    .then(html => {
+                        resultEl.textContent = html;
+                        btn.disabled = false;
+                    })
+                    .catch(() => {
+                        resultEl.textContent = 'Fetching new city map - device is restarting...';
+                    });
+            });
+        </script>
+    </body>
+</html>
+)";
+
+void ConfigurationWebServer::LoadActiveStorageCache() {
+    String storage = GetActiveStorageLocation();
+
+    // "sd-pending" means a /save call staged new values while SD wasn't reachable (display was
+    // already using the shared SPI bus); the card is free right now, so flush them for real.
+    if (storage == "sd-pending") {
+        if (sdCardManager.IsAvailable() && FlushNvsConfigToSd()) {
+            Serial.println("[ConfigurationWebServer] Flushed pending config to SD card.");
+            storage = "sd";
+        } else {
+            Serial.println("[WARN] Could not flush staged config to SD card; keeping internal memory active.");
+            storage = "internal";
+        }
+        prefs.begin("config", false);
+        prefs.putString("storage", storage);
+        prefs.end();
+    }
+
+    if (storage == "sd") {
+        sdConfigLoaded = TryLoadSdConfig(sdConfigCache);
+        if (sdConfigLoaded) {
+            Serial.println("[ConfigurationWebServer] Loaded config from SD card.");
+        } else {
+            Serial.println("[WARN] SD storage selected but config could not be loaded from the card; falling back to internal memory.");
+        }
+    } else {
+        Serial.printf("[ConfigurationWebServer] Active storage: %s\n", storage.c_str());
+    }
+}
+
+void ConfigurationWebServer::Initialise() {
+    // start mDNS and check result
+    if (!MDNS.begin("microradar")) {
+        Serial.println("[WARN] Failed to start mDNS. Continuing without mDNS...");
+    }
+
+    // Handle visit to config web server
+    server.on("/", HTTP_GET, [&](AsyncWebServerRequest* request) {
+        Serial.println("[GET] Handling request to config web server...");
+
+        // read all values up front so the processor lambda can capture by value
+        const String latitude = GetStoredString("latitude", "");
+        const String longitude = GetStoredString("longitude", "");
+        const String radius = GetStoredString("radius", "1.0");
+        const String tzOffset = GetStoredString("tz-offset", "0");
+        const String footer = GetStoredString("footer", "");
+        const String dataSource = GetStoredString("data-source", "opensky");
+        const String openskyClientId = GetStoredString("opensky-id", "");
+        String openskySecret = GetStoredString("opensky-secret", "");
+        String owmKey = GetStoredString("owm-key", "");
+        const String weatherSource = GetStoredString("weather-source", "openweathermap");
+        const String windFormat = GetStoredString("wind-format", "degrees");
+        const String scanlineEnabled = GetStoredString("scanline", "true");
+        const String infoTextEnabled = GetStoredString("infotext", "true");
+        const String triangleEnabled = GetStoredString("triangle", "true");
+        const String cityMapEnabled = GetStoredString("citymap", "true");
+        const String activeStorage = GetActiveStorageLocation();
+        const bool sdAvailable = sdCardManager.IsAvailable();
+
+        // mask secrets before sending to client
+        std::fill(openskySecret.begin(), openskySecret.end(), '*');
+        std::fill(owmKey.begin(), owmKey.end(), '*');
+
+        // template processor called once per %PLACEHOLDER% token found in CONFIG_HTML.
+        AsyncWebServerResponse* response = request->beginResponse(
+            200, "text/html",
+            (const uint8_t*)CONFIG_HTML, sizeof(CONFIG_HTML) - 1,
+            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, activeStorage, sdAvailable]
+            (const String& var) -> String {
+                if (var == "LATITUDE")       return latitude;
+                if (var == "LONGITUDE")      return longitude;
+                if (var == "RADIUS")         return radius;
+                if (var == "TZ_OFFSET")      return tzOffset;
+                if (var == "FOOTER")         return footer;
+                if (var == "DATASOURCE_OPENSKY") return dataSource == "opensky" ? "checked" : "";
+                if (var == "DATASOURCE_ADSBLOL") return dataSource == "adsblol" ? "checked" : "";
+                if (var == "OPENSKY_ID")     return openskyClientId;
+                if (var == "OPENSKY_SECRET") return openskySecret;
+                if (var == "OWM_KEY")        return owmKey;
+                if (var == "WEATHERSOURCE_OWM")       return weatherSource == "openweathermap" ? "checked" : "";
+                if (var == "WEATHERSOURCE_OPENMETEO") return weatherSource == "open-meteo" ? "checked" : "";
+                if (var == "WINDFORMAT_DEGREES")  return windFormat == "cardinal" ? "" : "checked"; // degrees is the default
+                if (var == "WINDFORMAT_CARDINAL") return windFormat == "cardinal" ? "checked" : "";
+                if (var == "SCANLINE")       return scanlineEnabled == "true" ? "checked" : "";
+                if (var == "INFOTEXT")       return infoTextEnabled == "true" ? "checked" : "";
+                if (var == "TRIANGLE")       return triangleEnabled == "true" ? "checked" : "";
+                if (var == "CITYMAP")        return cityMapEnabled == "true" ? "checked" : "";
+                if (var == "STORAGE_INTERNAL") return activeStorage == "internal" ? "checked" : "";
+                if (var == "STORAGE_SD")       return activeStorage == "sd" ? "checked" : "";
+                if (var == "SD_DISABLED")      return sdAvailable ? "" : "disabled";
+                if (var == "SD_UNAVAILABLE_HINT") return sdAvailable ? "" : " (not detected)";
+                return "";
+            }
+        );
+        request->send(response);
+        }
+    );
+
+    // Handle save submission to web server
+    server.on("/save", HTTP_POST, [&](AsyncWebServerRequest* request) {
+        Serial.println("[POST] Handling form submission to config web server...");
+
+        // pick the target backend; fall back to internal memory if SD was requested but isn't usable
+        const auto* storageParam = request->getParam("storage-location", true);
+        String targetStorage = storageParam != nullptr ? storageParam->value() : "internal";
+        if (targetStorage == "sd" && !sdCardManager.IsAvailable()) {
+            Serial.println("[WARN] SD storage requested but no SD card is available; saving to internal memory instead.");
+            targetStorage = "internal";
+        }
+
+        // plain param retrieval helper
+        auto FieldOrDefault = [request](const char* paramName) -> String {
+            const auto* param = request->getParam(paramName, true);
+            return param != nullptr ? param->value() : "";
+            };
+
+        // secrets: a masked value (contains '*') means the user didn't change it - keep the old one
+        String openskySecret = FieldOrDefault("opensky-secret");
+        if (openskySecret.indexOf('*') != -1)
+            openskySecret = GetStoredString("opensky-secret", "");
+
+        String owmKey = FieldOrDefault("owm-key");
+        if (owmKey.indexOf('*') != -1)
+            owmKey = GetStoredString("owm-key", "");
+
+        // Config values always land in NVS first. The display already owns the only SPI bus the
+        // SD card can use, so an "sd" save can't be written to the card right now - it's staged
+        // here (storage="sd-pending") and actually flushed to the card on the next boot, before
+        // the display claims the bus (see LoadActiveStorageCache()). The restart happens either way.
+        prefs.begin("config", false);
+        prefs.putString("latitude", FieldOrDefault("latitude"));
+        prefs.putString("longitude", FieldOrDefault("longitude"));
+        prefs.putString("radius", FieldOrDefault("radius"));
+        prefs.putString("tz-offset", FieldOrDefault("tz-offset"));
+        prefs.putString("footer", FieldOrDefault("footer"));
+        prefs.putString("data-source", FieldOrDefault("data-source"));
+        prefs.putString("opensky-id", FieldOrDefault("opensky-id"));
+        prefs.putString("opensky-secret", openskySecret);
+        prefs.putString("owm-key", owmKey);
+        prefs.putString("weather-source", FieldOrDefault("weather-source"));
+        prefs.putString("wind-format", FieldOrDefault("wind-format"));
+        prefs.putString("scanline", request->hasParam("scanline", true) ? "true" : "false");
+        prefs.putString("triangle", request->hasParam("triangle", true) ? "true" : "false");
+        prefs.putString("infotext", request->hasParam("infotext", true) ? "true" : "false");
+        prefs.putString("citymap", request->hasParam("citymap", true) ? "true" : "false");
+        prefs.putString("storage", targetStorage == "sd" ? "sd-pending" : "internal");
+        prefs.end();
+
+        request->send(200, "text/html", "Saved - restarting device...");
+        ESP.restart();
+        }
+    );
+
+    // Handle manual "refresh city map from internet" request
+    server.on("/city-map-refresh", HTTP_POST, [&](AsyncWebServerRequest* request) {
+        Serial.println("[POST] Handling manual city map refresh request...");
+
+        if (cityMapManager == nullptr) {
+            request->send(200, "text/html", "City map feature is not available.");
+            return;
+        }
+        if (!sdCardManager.IsAvailable()) {
+            request->send(200, "text/html", "No SD card detected - the city map requires one.");
+            return;
+        }
+
+        if (cityMapManager->ForceRefresh()) {
+            request->send(200, "text/html", "Fetching new city map - restarting to write it to the SD card...");
+            ESP.restart();
+        } else {
+            request->send(200, "text/html", "Failed to fetch city map - check that coordinates are set and the Serial Monitor for details.");
+        }
+        }
+    );
+
+    // Handle WiFi reset request: erases saved credentials and reboots into the setup hotspot
+    server.on("/wifi-reset", HTTP_POST, [&](AsyncWebServerRequest* request) {
+        Serial.println("[POST] Handling WiFi reset request...");
+        request->send(200, "text/html", "WiFi credentials cleared - restarting into setup mode...");
+        wm.resetSettings();
+        ESP.restart();
+        }
+    );
+
+    server.begin();
+}
+
+// the "storage" key always lives in NVS (never in the SD file itself), so the device can tell
+// which backend is active even when no card is inserted.
+String ConfigurationWebServer::GetActiveStorageLocation()
+{
+    prefs.begin("config", true);
+    const String storage = prefs.getString("storage", "internal");
+    prefs.end();
+    return storage;
+}
+
+bool ConfigurationWebServer::TryLoadSdConfig(JsonDocument& doc)
+{
+    if (!sdCardManager.IsAvailable())
+        return false;
+
+    File file = SD.open(SD_CONFIG_PATH, FILE_READ);
+    if (!file)
+        return false;
+
+    const DeserializationError error = deserializeJson(doc, file);
+    file.close();
+    return error == DeserializationError::Ok;
+}
+
+// Copies whatever is currently in NVS (the staging area every /save writes to) onto the SD
+// card as a single JSON file. Only safe to call while the SD card's SPI bus isn't also claimed
+// by the display - see LoadActiveStorageCache().
+bool ConfigurationWebServer::FlushNvsConfigToSd()
+{
+    prefs.begin("config", true);
+    JsonDocument doc;
+    doc["latitude"] = prefs.getString("latitude", "");
+    doc["longitude"] = prefs.getString("longitude", "");
+    doc["radius"] = prefs.getString("radius", "1.0");
+    doc["tz-offset"] = prefs.getString("tz-offset", "0");
+    doc["footer"] = prefs.getString("footer", "");
+    doc["data-source"] = prefs.getString("data-source", "opensky");
+    doc["opensky-id"] = prefs.getString("opensky-id", "");
+    doc["opensky-secret"] = prefs.getString("opensky-secret", "");
+    doc["owm-key"] = prefs.getString("owm-key", "");
+    doc["weather-source"] = prefs.getString("weather-source", "openweathermap");
+    doc["wind-format"] = prefs.getString("wind-format", "degrees");
+    doc["scanline"] = prefs.getString("scanline", "true");
+    doc["triangle"] = prefs.getString("triangle", "true");
+    doc["infotext"] = prefs.getString("infotext", "true");
+    prefs.end();
+
+    File file = SD.open(SD_CONFIG_PATH, FILE_WRITE);
+    if (!file) {
+        Serial.println("[ERROR] Failed to open config file on SD card for writing.");
+        return false;
+    }
+    serializeJson(doc, file);
+    file.close();
+    return true;
+}
+
+void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const String& weatherSource)
+{
+    // Mirror the web /save flow: re-stage the COMPLETE current config into NVS (so nothing else is
+    // lost), swap in the two new values, and pick the storage backend. For SD storage the card
+    // isn't writable now (the display owns the shared SPI bus), so mark it "sd-pending" and let
+    // LoadActiveStorageCache() flush NVS -> SD on the next boot - exactly what /save does.
+    const bool usingSd = (GetActiveStorageLocation() == "sd");
+
+    // read the current effective values first (GetStoredString reads whichever backend is active)
+    const String latitude      = GetStoredString("latitude", "");
+    const String longitude     = GetStoredString("longitude", "");
+    const String radius        = GetStoredString("radius", "1.0");
+    const String tzOffset      = GetStoredString("tz-offset", "0");
+    const String footer        = GetStoredString("footer", "");
+    const String openskyId     = GetStoredString("opensky-id", "");
+    const String openskySecret = GetStoredString("opensky-secret", "");
+    const String owmKey        = GetStoredString("owm-key", "");
+    const String windFormat    = GetStoredString("wind-format", "degrees");
+    const String scanline      = GetStoredString("scanline", "true");
+    const String triangle      = GetStoredString("triangle", "true");
+    const String infotext      = GetStoredString("infotext", "true");
+    const String citymap       = GetStoredString("citymap", "true");
+
+    prefs.begin("config", false);
+    prefs.putString("latitude", latitude);
+    prefs.putString("longitude", longitude);
+    prefs.putString("radius", radius);
+    prefs.putString("tz-offset", tzOffset);
+    prefs.putString("footer", footer);
+    prefs.putString("data-source", dataSource);       // the newly chosen ADS-B source
+    prefs.putString("opensky-id", openskyId);
+    prefs.putString("opensky-secret", openskySecret);
+    prefs.putString("owm-key", owmKey);
+    prefs.putString("weather-source", weatherSource); // the newly chosen weather source
+    prefs.putString("wind-format", windFormat);
+    prefs.putString("scanline", scanline);
+    prefs.putString("triangle", triangle);
+    prefs.putString("infotext", infotext);
+    prefs.putString("citymap", citymap);
+    prefs.putString("storage", usingSd ? "sd-pending" : "internal");
+    prefs.end();
+}
+
+const String ConfigurationWebServer::GetStoredString(const char* key, const char* defaultValue)
+{
+    if (sdConfigLoaded) {
+        const char* value = sdConfigCache[key] | defaultValue;
+        return String(value);
+    }
+
+    prefs.begin("config", true);
+    const String value = prefs.getString(key, defaultValue);
+    prefs.end();
+    return value;
+}
