@@ -1,5 +1,6 @@
 #include "TouchCalibration.h"
 #include <Preferences.h>
+#include "Theme.h"
 
 namespace
 {
@@ -28,7 +29,7 @@ namespace
 
     void RunInteractive(LGFX& tft, uint16_t* params)
     {
-        const uint32_t fg = lgfx::color888(0, 255, 0);
+        const uint32_t fg = Theme::Primary(255);
         const uint32_t bg = lgfx::color888(0, 0, 0);
 
         tft.fillScreen(bg);

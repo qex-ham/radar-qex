@@ -1,6 +1,7 @@
 #include "CityMapManager.h"
 #include "DrawHelpers.h"
 #include "NetworkLock.h"
+#include "Theme.h"
 #include <SD.h>
 #include <LittleFS.h>
 
@@ -237,7 +238,7 @@ void CityMapManager::Draw(LGFX_Sprite& backbuffer) const
     auto prev = ProjectCoordinateToScreen(points[0][0].as<double>(), points[0][1].as<double>(), centreLat, centreLon, radius, SCREEN_SIZE);
     for (size_t i = 1; i < points.size(); i++) {
         const auto next = ProjectCoordinateToScreen(points[i][0].as<double>(), points[i][1].as<double>(), centreLat, centreLon, radius, SCREEN_SIZE);
-        backbuffer.drawLine(prev.first, prev.second, next.first, next.second, lgfx::color888(0, 110, 0));
+        backbuffer.drawLine(prev.first, prev.second, next.first, next.second, Theme::Primary(110));
         prev = next;
     }
 }

@@ -1,4 +1,5 @@
 #include "TimeManager.h"
+#include "Theme.h"
 
 constexpr int FOOTER_Y_OFFSET = 14; // px above the bottom edge, matches the footer/wind row in main.cpp/WeatherManager
 constexpr int CORNER_PADDING = 4;
@@ -49,7 +50,7 @@ void TimeManager::Draw()
     const int upperY = footerY - CLOCK_LINE_HEIGHT;      // upper line
 
     tft.setTextSize(1);
-    tft.setTextColor(lgfx::color888(0, 120, 0));
+    tft.setTextColor(Theme::Primary(120));
 
     // time, right column / upper line (the old bottom-left spot now holds the temperature)
     tft.fillRect(tft.width() - CLOCK_REGION_WIDTH, upperY - 2, CLOCK_REGION_WIDTH, CLOCK_LINE_HEIGHT, lgfx::color888(0, 0, 0));

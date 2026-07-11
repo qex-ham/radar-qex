@@ -17,12 +17,18 @@
 #include "DrawHelpers.h"
 #include "models/Aircraft.h"
 #include "models/TrackedAircraft.h"
+#include "Theme.h"
 
 constexpr int SCREEN_SIZE = 240;
 constexpr int SCREEN_SIZE_DIV_2 = (SCREEN_SIZE / 2);
 constexpr int TITLE_TEXT_SIZE = 1;  // "Flight Tracker" header (decoupled from the others so it can shrink independently)
 constexpr int FOOTER_TEXT_SIZE = 1;
-constexpr int QEX_TEXT_SIZE = 2;
+constexpr float QEX_TEXT_SIZE = 1.5f; // 12px glyphs (8px base font); size 2 was tall enough to push the frame into the footer
+// QEX is framed so it reads as a tappable button. The frame hugs the glyphs, so it fits in the gap
+// the bottom row leaves free between the weather corner (x < 90) and the clock corner (x > 150) -
+// see WeatherManager/TimeManager's CORNER_REGION_WIDTH - and clears the footer text below it.
+constexpr int QEX_BTN_W = 52;
+constexpr int QEX_BTN_PAD_Y = 2; // above and below the glyphs; also sets the frame height
 constexpr int WIFI_BUTTON_MARGIN = 2;
 constexpr int WIFI_BUTTON_SIZE = 24;
 constexpr int ZOOM_BUTTON_SIZE = 14;
@@ -57,6 +63,15 @@ constexpr int DS_OPT_H = 26;
 constexpr int DS_OPT_LEFT_X = DS_X + 10;
 constexpr int DS_OPT_RIGHT_X = DS_X + DS_W - DS_OPT_W - 10;
 constexpr int DS_ADSB_ROW_Y = DS_Y + 38;
+
+// the ADS-B row carries three sources, so it gets its own narrower chips: three of them plus two
+// gaps exactly fill the same 180px the two-up rows use (10px inset on each side of the box).
+constexpr int DS_SRC_W = 56;
+constexpr int DS_SRC_GAP = 6;
+constexpr int DS_SRC_1_X = DS_X + 10;
+constexpr int DS_SRC_2_X = DS_SRC_1_X + DS_SRC_W + DS_SRC_GAP;
+constexpr int DS_SRC_3_X = DS_SRC_2_X + DS_SRC_W + DS_SRC_GAP;
+
 constexpr int DS_WX_ROW_Y = DS_Y + 88;
 constexpr int DS_BTN_W = DS_OPT_W;
 constexpr int DS_BTN_H = 28;
@@ -111,30 +126,35 @@ void DrawMainChrome()
   tft.setTextSize(TITLE_TEXT_SIZE);
   const int titleLineHeight = tft.fontHeight() + 2;
   int infoY = 2; // flush to the top edge
-  tft.setTextColor(lgfx::color888(0, 255, 0));
+  tft.setTextColor(Theme::Primary(255));
   tft.drawCentreString("Flight Tracker", tft.width() / 2, infoY);
   infoY += titleLineHeight;
-  tft.setTextColor(lgfx::color888(0, 160, 0));
+  tft.setTextColor(Theme::Primary(160));
   tft.drawCentreString(WiFi.localIP().toString(), tft.width() / 2, infoY);
   infoY += titleLineHeight;
   tft.drawCentreString(cityMapManager.GetCityName(), tft.width() / 2, infoY);
 
-  tft.setTextColor(lgfx::color888(255, 255, 0));
+  // QEX, framed as a button: opens the data-source modal (see the QEX_HIT_* touch box, which is
+  // deliberately larger than the frame so the tap target stays forgiving)
   tft.setTextSize(QEX_TEXT_SIZE);
-  tft.drawCentreString("QEX", tft.width() / 2, tft.height() - 32); // above the TimeManager clock row (10px) and the footer row (14px); leaves room above for the emergency squawk banner
-  tft.setTextColor(lgfx::color888(0, 120, 0));
+  const int qexTextY = tft.height() - 32; // above the TimeManager clock row (10px) and the footer row (14px); leaves room above for the emergency squawk banner
+  const int qexBtnH = tft.fontHeight() + 2 * QEX_BTN_PAD_Y;
+  tft.drawRect(tft.width() / 2 - QEX_BTN_W / 2, qexTextY - QEX_BTN_PAD_Y, QEX_BTN_W, qexBtnH, lgfx::color888(160, 160, 0)); // dimmer than the glyphs, so the label still leads
+  tft.setTextColor(lgfx::color888(255, 255, 0));
+  tft.drawCentreString("QEX", tft.width() / 2, qexTextY);
+  tft.setTextColor(Theme::Primary(120));
   tft.setTextSize(FOOTER_TEXT_SIZE);
   tft.drawCentreString(configServer.GetStoredString("footer"), tft.width() / 2, tft.height() - 14);
 
   // touch button, top-left: tap to reset WiFi credentials and restart into the setup hotspot
-  tft.drawRect(WIFI_BUTTON_MARGIN, WIFI_BUTTON_MARGIN, WIFI_BUTTON_SIZE, WIFI_BUTTON_SIZE, lgfx::color888(0, 200, 0));
+  tft.drawRect(WIFI_BUTTON_MARGIN, WIFI_BUTTON_MARGIN, WIFI_BUTTON_SIZE, WIFI_BUTTON_SIZE, Theme::Primary(200));
 
   // wifi icon: dot + two upward-opening concentric arcs (radiating signal), 270 deg = up
   const int iconCx = WIFI_BUTTON_MARGIN + WIFI_BUTTON_SIZE / 2;
   const int iconCy = WIFI_BUTTON_MARGIN + WIFI_BUTTON_SIZE - 7;
-  tft.fillCircle(iconCx, iconCy, 1, lgfx::color888(0, 200, 0));
-  tft.fillArc(iconCx, iconCy, 4, 5, 225, 315, lgfx::color888(0, 200, 0));
-  tft.fillArc(iconCx, iconCy, 8, 9, 225, 315, lgfx::color888(0, 200, 0));
+  tft.fillCircle(iconCx, iconCy, 1, Theme::Primary(200));
+  tft.fillArc(iconCx, iconCy, 4, 5, 225, 315, Theme::Primary(200));
+  tft.fillArc(iconCx, iconCy, 8, 9, 225, 315, Theme::Primary(200));
 
   // zoom buttons, top-right: tap to zoom in/out live (session-only, not persisted)
   const int zoomBtnX = tft.width() - ZOOM_BUTTON_MARGIN - ZOOM_BUTTON_SIZE;
@@ -142,15 +162,15 @@ void DrawMainChrome()
   const int zoomOutY = zoomInY + ZOOM_BUTTON_SIZE + 2;
   const int zoomBtnCx = zoomBtnX + ZOOM_BUTTON_SIZE / 2;
 
-  tft.drawRect(zoomBtnX, zoomInY, ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE, lgfx::color888(0, 200, 0));
-  tft.drawRect(zoomBtnX, zoomOutY, ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE, lgfx::color888(0, 200, 0));
+  tft.drawRect(zoomBtnX, zoomInY, ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE, Theme::Primary(200));
+  tft.drawRect(zoomBtnX, zoomOutY, ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE, Theme::Primary(200));
 
   const int plusCy = zoomInY + ZOOM_BUTTON_SIZE / 2;
-  tft.drawLine(zoomBtnCx - 4, plusCy, zoomBtnCx + 4, plusCy, lgfx::color888(0, 200, 0));
-  tft.drawLine(zoomBtnCx, plusCy - 4, zoomBtnCx, plusCy + 4, lgfx::color888(0, 200, 0));
+  tft.drawLine(zoomBtnCx - 4, plusCy, zoomBtnCx + 4, plusCy, Theme::Primary(200));
+  tft.drawLine(zoomBtnCx, plusCy - 4, zoomBtnCx, plusCy + 4, Theme::Primary(200));
 
   const int minusCy = zoomOutY + ZOOM_BUTTON_SIZE / 2;
-  tft.drawLine(zoomBtnCx - 4, minusCy, zoomBtnCx + 4, minusCy, lgfx::color888(0, 200, 0));
+  tft.drawLine(zoomBtnCx - 4, minusCy, zoomBtnCx + 4, minusCy, Theme::Primary(200));
 }
 
 // modal confirmation shown when the WiFi-reset button is tapped. Drawn straight to the tft on top
@@ -158,42 +178,42 @@ void DrawMainChrome()
 void DrawWifiResetDialog()
 {
   tft.fillRect(DIALOG_X, DIALOG_Y, DIALOG_W, DIALOG_H, lgfx::color888(0, 0, 0));
-  tft.drawRect(DIALOG_X, DIALOG_Y, DIALOG_W, DIALOG_H, lgfx::color888(0, 200, 0));
+  tft.drawRect(DIALOG_X, DIALOG_Y, DIALOG_W, DIALOG_H, Theme::Primary(200));
 
   const int cx = DIALOG_X + DIALOG_W / 2;
   tft.setTextSize(1);
-  tft.setTextColor(lgfx::color888(0, 255, 0));
+  tft.setTextColor(Theme::Primary(255));
   tft.drawCentreString("Resetar rede WiFi?", cx, DIALOG_Y + 14);
-  tft.setTextColor(lgfx::color888(0, 160, 0));
+  tft.setTextColor(Theme::Primary(160));
   tft.drawCentreString("Apaga a rede salva e", cx, DIALOG_Y + 30);
   tft.drawCentreString("reinicia o dispositivo.", cx, DIALOG_Y + 42);
 
   const int btnTextOffsetY = (DIALOG_BTN_H - tft.fontHeight()) / 2;
 
   // Cancel button (outlined)
-  tft.drawRect(DIALOG_CANCEL_X, DIALOG_BTN_Y, DIALOG_BTN_W, DIALOG_BTN_H, lgfx::color888(0, 200, 0));
-  tft.setTextColor(lgfx::color888(0, 200, 0));
+  tft.drawRect(DIALOG_CANCEL_X, DIALOG_BTN_Y, DIALOG_BTN_W, DIALOG_BTN_H, Theme::Primary(200));
+  tft.setTextColor(Theme::Primary(200));
   tft.drawCentreString("Cancelar", DIALOG_CANCEL_X + DIALOG_BTN_W / 2, DIALOG_BTN_Y + btnTextOffsetY);
 
   // OK button (filled, so it reads as the primary action)
-  tft.fillRect(DIALOG_OK_X, DIALOG_BTN_Y, DIALOG_BTN_W, DIALOG_BTN_H, lgfx::color888(0, 160, 0));
+  tft.fillRect(DIALOG_OK_X, DIALOG_BTN_Y, DIALOG_BTN_W, DIALOG_BTN_H, Theme::Primary(160));
   tft.setTextColor(lgfx::color888(0, 0, 0));
   tft.drawCentreString("OK", DIALOG_OK_X + DIALOG_BTN_W / 2, DIALOG_BTN_Y + btnTextOffsetY);
 }
 
 // one selectable option chip in the data-source modal: filled when selected, outlined otherwise
-void DrawSourceOption(int x, int y, const char* label, bool selected)
+void DrawSourceOption(int x, int y, int w, const char* label, bool selected)
 {
   const int textOffsetY = (DS_OPT_H - tft.fontHeight()) / 2;
   if (selected) {
-    tft.fillRect(x, y, DS_OPT_W, DS_OPT_H, lgfx::color888(0, 160, 0));
+    tft.fillRect(x, y, w, DS_OPT_H, Theme::Primary(160));
     tft.setTextColor(lgfx::color888(0, 0, 0));
   } else {
-    tft.fillRect(x, y, DS_OPT_W, DS_OPT_H, lgfx::color888(0, 0, 0));
-    tft.drawRect(x, y, DS_OPT_W, DS_OPT_H, lgfx::color888(0, 120, 0));
-    tft.setTextColor(lgfx::color888(0, 160, 0));
+    tft.fillRect(x, y, w, DS_OPT_H, lgfx::color888(0, 0, 0));
+    tft.drawRect(x, y, w, DS_OPT_H, Theme::Primary(120));
+    tft.setTextColor(Theme::Primary(160));
   }
-  tft.drawCentreString(label, x + DS_OPT_W / 2, y + textOffsetY);
+  tft.drawCentreString(label, x + w / 2, y + textOffsetY);
 }
 
 // modal opened by tapping QEX: pick the ADS-B and weather APIs on-device. Reads the current
@@ -202,31 +222,33 @@ void DrawSourceOption(int x, int y, const char* label, bool selected)
 void DrawDataSourceDialog()
 {
   tft.fillRect(DS_X, DS_Y, DS_W, DS_H, lgfx::color888(0, 0, 0));
-  tft.drawRect(DS_X, DS_Y, DS_W, DS_H, lgfx::color888(0, 200, 0));
+  tft.drawRect(DS_X, DS_Y, DS_W, DS_H, Theme::Primary(200));
 
   const int cx = DS_X + DS_W / 2;
   tft.setTextSize(1);
 
-  tft.setTextColor(lgfx::color888(0, 255, 0));
+  tft.setTextColor(Theme::Primary(255));
   tft.drawCentreString("Fontes de dados", cx, DS_Y + 8);
 
-  tft.setTextColor(lgfx::color888(0, 160, 0));
+  tft.setTextColor(Theme::Primary(160));
   tft.drawString("Avioes (ADS-B):", DS_X + 10, DS_ADSB_ROW_Y - 12);
-  DrawSourceOption(DS_OPT_LEFT_X, DS_ADSB_ROW_Y, "OpenSky", pendingDataSource == "opensky");
-  DrawSourceOption(DS_OPT_RIGHT_X, DS_ADSB_ROW_Y, "adsb.lol", pendingDataSource == "adsblol");
+  DrawSourceOption(DS_SRC_1_X, DS_ADSB_ROW_Y, DS_SRC_W, "OpenSky", pendingDataSource == "opensky");
+  DrawSourceOption(DS_SRC_2_X, DS_ADSB_ROW_Y, DS_SRC_W, "adsb.lol", pendingDataSource == "adsblol");
+  // the narrow chip can't fit "airplanes.live"; the full name is on the radar's source label
+  DrawSourceOption(DS_SRC_3_X, DS_ADSB_ROW_Y, DS_SRC_W, "apl.live", pendingDataSource == "airplaneslive");
 
-  tft.setTextColor(lgfx::color888(0, 160, 0));
+  tft.setTextColor(Theme::Primary(160));
   tft.drawString("Tempo:", DS_X + 10, DS_WX_ROW_Y - 12);
-  DrawSourceOption(DS_OPT_LEFT_X, DS_WX_ROW_Y, "OpenWeather", pendingWeatherSource == "openweathermap");
-  DrawSourceOption(DS_OPT_RIGHT_X, DS_WX_ROW_Y, "Open-Meteo", pendingWeatherSource == "open-meteo");
+  DrawSourceOption(DS_OPT_LEFT_X, DS_WX_ROW_Y, DS_OPT_W, "OpenWeather", pendingWeatherSource == "openweathermap");
+  DrawSourceOption(DS_OPT_RIGHT_X, DS_WX_ROW_Y, DS_OPT_W, "Open-Meteo", pendingWeatherSource == "open-meteo");
 
   const int btnTextOffsetY = (DS_BTN_H - tft.fontHeight()) / 2;
 
-  tft.drawRect(DS_OPT_LEFT_X, DS_BTN_Y, DS_BTN_W, DS_BTN_H, lgfx::color888(0, 200, 0));
-  tft.setTextColor(lgfx::color888(0, 200, 0));
+  tft.drawRect(DS_OPT_LEFT_X, DS_BTN_Y, DS_BTN_W, DS_BTN_H, Theme::Primary(200));
+  tft.setTextColor(Theme::Primary(200));
   tft.drawCentreString("Cancelar", DS_OPT_LEFT_X + DS_BTN_W / 2, DS_BTN_Y + btnTextOffsetY);
 
-  tft.fillRect(DS_OPT_RIGHT_X, DS_BTN_Y, DS_BTN_W, DS_BTN_H, lgfx::color888(0, 160, 0));
+  tft.fillRect(DS_OPT_RIGHT_X, DS_BTN_Y, DS_BTN_W, DS_BTN_H, Theme::Primary(160));
   tft.setTextColor(lgfx::color888(0, 0, 0));
   tft.drawCentreString("Salvar", DS_OPT_RIGHT_X + DS_BTN_W / 2, DS_BTN_Y + btnTextOffsetY);
 }
@@ -247,6 +269,10 @@ void setup()
   configServer.LoadActiveStorageCache();
   cityMapManager.LoadFromSd();
   sdCardManager.End();
+
+  // pick the chrome palette before anything reaches the screen: the touch calibration routine below
+  // is the first thing drawn, and it already paints in themed colours
+  Theme::Initialise(configServer.GetStoredString("theme", "green"));
 
   // initialise LGFX + screen
   tft.init();
@@ -270,7 +296,7 @@ void setup()
 
   // establish WiFi connection
   tft.fillScreen(lgfx::color888(0, 0, 0));
-  tft.setTextColor(lgfx::color888(0, 255, 0));
+  tft.setTextColor(Theme::Primary(255));
   tft.drawCentreString("Connecting to WiFi...", tft.width() / 2, tft.height() / 2);
 
   WiFiManagerHelpers::ConfigureWiFiManager(wm, tft);
@@ -358,8 +384,9 @@ void loop()
   if (currentScreen == ScreenState::DataSourceSettings) {
     if (tapped) {
       bool changed = false;
-      if (InRect(touchX, touchY, DS_OPT_LEFT_X, DS_ADSB_ROW_Y, DS_OPT_W, DS_OPT_H)) { pendingDataSource = "opensky"; changed = true; }
-      else if (InRect(touchX, touchY, DS_OPT_RIGHT_X, DS_ADSB_ROW_Y, DS_OPT_W, DS_OPT_H)) { pendingDataSource = "adsblol"; changed = true; }
+      if (InRect(touchX, touchY, DS_SRC_1_X, DS_ADSB_ROW_Y, DS_SRC_W, DS_OPT_H)) { pendingDataSource = "opensky"; changed = true; }
+      else if (InRect(touchX, touchY, DS_SRC_2_X, DS_ADSB_ROW_Y, DS_SRC_W, DS_OPT_H)) { pendingDataSource = "adsblol"; changed = true; }
+      else if (InRect(touchX, touchY, DS_SRC_3_X, DS_ADSB_ROW_Y, DS_SRC_W, DS_OPT_H)) { pendingDataSource = "airplaneslive"; changed = true; }
       else if (InRect(touchX, touchY, DS_OPT_LEFT_X, DS_WX_ROW_Y, DS_OPT_W, DS_OPT_H)) { pendingWeatherSource = "openweathermap"; changed = true; }
       else if (InRect(touchX, touchY, DS_OPT_RIGHT_X, DS_WX_ROW_Y, DS_OPT_W, DS_OPT_H)) { pendingWeatherSource = "open-meteo"; changed = true; }
       else if (InRect(touchX, touchY, DS_OPT_LEFT_X, DS_BTN_Y, DS_BTN_W, DS_BTN_H)) { // Cancelar

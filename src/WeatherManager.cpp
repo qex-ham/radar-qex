@@ -1,5 +1,6 @@
 #include "WeatherManager.h"
 #include "NetworkLock.h"
+#include "Theme.h"
 #include <ArduinoJson.h>
 
 constexpr int FOOTER_Y_OFFSET = 14; // px above the bottom edge, matches the footer text baseline in main.cpp
@@ -107,7 +108,7 @@ void WeatherManager::Draw()
     const int upperY = footerY - UPPER_LINE_OFFSET;      // upper line (temperature)
 
     tft.setTextSize(1);
-    tft.setTextColor(lgfx::color888(0, 120, 0));
+    tft.setTextColor(Theme::Primary(120));
 
     // temperature, left column / upper line (moved here from bottom-right, into the old time spot)
     tft.fillRect(0, upperY - 2, CORNER_REGION_WIDTH, CORNER_REGION_HEIGHT, lgfx::color888(0, 0, 0));

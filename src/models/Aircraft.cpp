@@ -7,6 +7,7 @@ namespace JsonParser {
 
         a.icao24 = state[0].isNull() ? "" : state[0].as<String>();
         a.callsign = state[1].isNull() ? "" : state[1].as<String>();
+        a.callsign.trim(); // OpenSky pads the callsign to 8 chars with spaces, same as the ADS-B v2 feeds
         a.originCountry = state[2].isNull() ? "" : state[2].as<String>();
         a.timePosition = state[3].isNull() ? 0 : state[3].as<long>();
         a.lastContact = state[4].isNull() ? 0 : state[4].as<long>();
@@ -30,7 +31,7 @@ namespace JsonParser {
 
 }
 
-Aircraft ParseAdsbLolAircraft(const JsonVariant& obj)
+Aircraft ParseAdsbV2Aircraft(const JsonVariant& obj)
 {
     constexpr float FEET_TO_METRES = 0.3048f;
     constexpr float KNOTS_TO_MPS = 0.514444f;
@@ -40,10 +41,10 @@ Aircraft ParseAdsbLolAircraft(const JsonVariant& obj)
 
     a.icao24 = obj["hex"].isNull() ? "" : obj["hex"].as<String>();
     a.callsign = obj["flight"].isNull() ? "" : obj["flight"].as<String>();
-    a.callsign.trim(); // adsb.lol pads flight to 8 chars with spaces
-    a.originCountry = ""; // not provided by adsb.lol
+    a.callsign.trim(); // the feed pads flight to 8 chars with spaces
+    a.originCountry = ""; // not provided by this format
 
-    // adsb.lol gives "seen_pos" (seconds since the position was last updated) rather than
+    // the format gives "seen_pos" (seconds since the position was last updated) rather than
     // absolute timestamps; encode it the same way TrackedAircraft::PredictPosition() expects
     // (dataAgeOnArrival = lastContact - timePosition)
     a.timePosition = 0;

@@ -88,6 +88,10 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                         <input type="radio" name="data-source" value="adsblol" %DATASOURCE_ADSBLOL% class="accent-green-500">
                         <span>adsb.lol</span>
                     </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="data-source" value="airplaneslive" %DATASOURCE_AIRPLANESLIVE% class="accent-green-500">
+                        <span>airplanes.live</span>
+                    </label>
                 </div>
 
                 <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
@@ -170,6 +174,18 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                             type="checkbox"
                             %CITYMAP%
                             class="px-3 sm:px-1 accent-green-500">
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span>Screen colour:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="theme" value="green" %THEME_GREEN% class="accent-green-500">
+                        <span>Green</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="theme" value="red" %THEME_RED% class="accent-green-500">
+                        <span>Red</span>
                     </label>
                 </div>
 
@@ -346,6 +362,7 @@ void ConfigurationWebServer::Initialise() {
         const String infoTextEnabled = GetStoredString("infotext", "true");
         const String triangleEnabled = GetStoredString("triangle", "true");
         const String cityMapEnabled = GetStoredString("citymap", "true");
+        const String theme = GetStoredString("theme", "green");
         const String orientation = GetStoredString("orientation", "usb");
         const String brightness = GetStoredString("brightness", "100");
         const String activeStorage = GetActiveStorageLocation();
@@ -359,7 +376,7 @@ void ConfigurationWebServer::Initialise() {
         AsyncWebServerResponse* response = request->beginResponse(
             200, "text/html",
             (const uint8_t*)CONFIG_HTML, sizeof(CONFIG_HTML) - 1,
-            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, orientation, brightness, activeStorage, sdAvailable]
+            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, theme, orientation, brightness, activeStorage, sdAvailable]
             (const String& var) -> String {
                 if (var == "LATITUDE")       return latitude;
                 if (var == "LONGITUDE")      return longitude;
@@ -368,6 +385,7 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "FOOTER")         return footer;
                 if (var == "DATASOURCE_OPENSKY") return dataSource == "opensky" ? "checked" : "";
                 if (var == "DATASOURCE_ADSBLOL") return dataSource == "adsblol" ? "checked" : "";
+                if (var == "DATASOURCE_AIRPLANESLIVE") return dataSource == "airplaneslive" ? "checked" : "";
                 if (var == "OPENSKY_ID")     return openskyClientId;
                 if (var == "OPENSKY_SECRET") return openskySecret;
                 if (var == "OWM_KEY")        return owmKey;
@@ -379,6 +397,8 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "INFOTEXT")       return infoTextEnabled == "true" ? "checked" : "";
                 if (var == "TRIANGLE")       return triangleEnabled == "true" ? "checked" : "";
                 if (var == "CITYMAP")        return cityMapEnabled == "true" ? "checked" : "";
+                if (var == "THEME_GREEN")     return theme == "red" ? "" : "checked"; // green is the default
+                if (var == "THEME_RED")       return theme == "red" ? "checked" : "";
                 if (var == "ORIENT_USB")      return orientation == "opposite" ? "" : "checked"; // USB side is the default
                 if (var == "ORIENT_OPPOSITE") return orientation == "opposite" ? "checked" : "";
                 if (var == "BRIGHTNESS")      return brightness;
@@ -436,6 +456,7 @@ void ConfigurationWebServer::Initialise() {
         prefs.putString("owm-key", owmKey);
         prefs.putString("weather-source", FieldOrDefault("weather-source"));
         prefs.putString("wind-format", FieldOrDefault("wind-format"));
+        prefs.putString("theme", FieldOrDefault("theme"));
         prefs.putString("orientation", FieldOrDefault("orientation"));
         prefs.putString("brightness", FieldOrDefault("brightness"));
         prefs.putString("scanline", request->hasParam("scanline", true) ? "true" : "false");
@@ -526,6 +547,7 @@ bool ConfigurationWebServer::FlushNvsConfigToSd()
     doc["owm-key"] = prefs.getString("owm-key", "");
     doc["weather-source"] = prefs.getString("weather-source", "openweathermap");
     doc["wind-format"] = prefs.getString("wind-format", "degrees");
+    doc["theme"] = prefs.getString("theme", "green");
     doc["orientation"] = prefs.getString("orientation", "usb");
     doc["brightness"] = prefs.getString("brightness", "100");
     doc["scanline"] = prefs.getString("scanline", "true");
@@ -561,6 +583,7 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     const String openskySecret = GetStoredString("opensky-secret", "");
     const String owmKey        = GetStoredString("owm-key", "");
     const String windFormat    = GetStoredString("wind-format", "degrees");
+    const String theme         = GetStoredString("theme", "green");
     const String orientation   = GetStoredString("orientation", "usb");
     const String brightness    = GetStoredString("brightness", "100");
     const String scanline      = GetStoredString("scanline", "true");
@@ -580,6 +603,7 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     prefs.putString("owm-key", owmKey);
     prefs.putString("weather-source", weatherSource); // the newly chosen weather source
     prefs.putString("wind-format", windFormat);
+    prefs.putString("theme", theme);
     prefs.putString("orientation", orientation);
     prefs.putString("brightness", brightness);
     prefs.putString("scanline", scanline);
