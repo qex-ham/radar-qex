@@ -6,6 +6,10 @@
 constexpr int SCREEN_SIZE = 240;
 constexpr int SCREEN_SIZE_DIV_2 = (SCREEN_SIZE / 2);
 
+// The 10px strip immediately below the radar sprite - matches yOffset(34) + SCREEN_SIZE(240) in
+// main.cpp. Shared by the source labels (at the two ends) and the emergency squawk banner (centred).
+constexpr int SOURCE_ROW_Y = 274;
+
 #include <ArduinoJson.h>
 
 void AircraftManager::Initialise()
@@ -370,14 +374,20 @@ void AircraftManager::DrawEmergencyBanner()
     if (activeSquawk == lastDrawnEmergencySquawk) return;
     lastDrawnEmergencySquawk = activeSquawk;
 
-    constexpr int BANNER_Y = 274; // matches yOffset(34) + SCREEN_SIZE(240) in main.cpp
     constexpr int BANNER_HEIGHT = 10;
 
-    tft.fillRect(0, BANNER_Y, tft.width(), BANNER_HEIGHT, lgfx::color888(0, 0, 0));
+    // The banner shares this row with the source labels, so it must NOT clear the full width - that
+    // would erase them every time the squawk changes. It only ever draws a centred 4-digit squawk
+    // (x 108..132), so clearing just the middle is enough. The bounds below stay well clear of the
+    // labels, which end at x=68 on the left and start at x=154 on the right.
+    constexpr int BANNER_CLEAR_X = 74;
+    constexpr int BANNER_CLEAR_W = 76;
+
+    tft.fillRect(BANNER_CLEAR_X, SOURCE_ROW_Y, BANNER_CLEAR_W, BANNER_HEIGHT, lgfx::color888(0, 0, 0));
     if (!activeSquawk.isEmpty()) {
         tft.setTextSize(1);
         tft.setTextColor(lgfx::color888(255, 0, 0));
-        tft.drawCentreString(activeSquawk, tft.width() / 2, BANNER_Y);
+        tft.drawCentreString(activeSquawk, tft.width() / 2, SOURCE_ROW_Y);
     }
 }
 
@@ -492,17 +502,25 @@ void AircraftManager::DrawRadarCircles(LGFX_Sprite& backbuffer) const
     backbuffer.drawString("O", LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
     backbuffer.drawRightString("L", SCREEN_SIZE - LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
 
-    // source labels, bottom corners (empty space outside the outer ring): flight-data API on the
-    // right, weather API on the left at the same baseline, so the user can see both at a glance.
-    // Back to the small font - the cardinal block above left it at size 2.
-    backbuffer.setTextSize(1);
-    backbuffer.setTextColor(Theme::Primary(100));
-    const int sourceLabelY = SCREEN_SIZE - LABEL_PADDING - backbuffer.fontHeight();
+    // the source labels used to sit here, in the sprite's bottom corners. They now live one line
+    // lower, on the strip below the radar - see DrawSourceLabels().
+}
+
+// Flight-data API on the right, weather API on the left, on the strip immediately below the radar.
+// They can't be drawn into the radar sprite any more: at the sprite's bottom edge there was no room
+// left to move down into, so they are chrome now and go straight to the tft.
+void AircraftManager::DrawSourceLabels() const
+{
+    constexpr int LABEL_PADDING = 2;
+
+    tft.setTextSize(1);
+    tft.setTextColor(Theme::Primary(100));
+
     const char* sourceLabel = dataSource == "adsblol" ? "adsb.lol"
                             : dataSource == "airplaneslive" ? "airplanes.live"
                             : "OpenSky";
-    backbuffer.drawRightString(sourceLabel, SCREEN_SIZE - LABEL_PADDING, sourceLabelY);
-    backbuffer.drawString(weatherSource == "open-meteo" ? "Open-Meteo" : "OpenWeather", LABEL_PADDING, sourceLabelY);
+    tft.drawRightString(sourceLabel, tft.width() - LABEL_PADDING, SOURCE_ROW_Y);
+    tft.drawString(weatherSource == "open-meteo" ? "Open-Meteo" : "OpenWeather", LABEL_PADDING, SOURCE_ROW_Y);
 }
 
 // breadcrumb trail: older samples fade dimmer, newest segment (to the live position) brightest

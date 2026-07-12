@@ -105,6 +105,11 @@ public:
     [[nodiscard]] double GetCentreLat() const { return lat; }
     [[nodiscard]] double GetCentreLon() const { return lon; }
     [[nodiscard]] double GetRadius() const { return rad; }
+    // ADS-B + weather source names, on the strip just below the radar. Static chrome drawn straight
+    // to the tft (they no longer fit inside the radar sprite), so the caller redraws them whenever
+    // it repaints the chrome. Shares its row with the emergency banner, which clears only the middle.
+    void DrawSourceLabels() const;
+
     void DrawEmergencyBanner(); // drawn directly to tft (static chrome area), independent of the backbuffer's per-frame redraw
     void ForceRedrawEmergencyBanner(); // call after anything else has overwritten the tft, so the banner reappears even if unchanged
 

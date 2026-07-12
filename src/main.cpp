@@ -15,6 +15,7 @@
 #include "StatusLed.h"
 #include "TouchCalibration.h"
 #include "UpdateChecker.h"
+#include "Version.h"
 #include "DrawHelpers.h"
 #include "models/Aircraft.h"
 #include "models/TrackedAircraft.h"
@@ -136,14 +137,25 @@ void DrawMainChrome()
   infoY += titleLineHeight;
   tft.drawCentreString(cityMapManager.GetCityName(), tft.width() / 2, infoY);
 
-  // "new firmware" badge, on the title line. It outlives the one-off boot notice, so the reminder
-  // stays visible until the user actually updates. It fits because the title block's lines are
-  // centred and short: "Flight Tracker" ends around x=162 and the zoom buttons start at x=224,
-  // leaving this strip free. Static chrome - drawn once, so it costs nothing per frame.
+  // Version markers, both on the title line and both at the title font size. The one on the left is
+  // the version actually running, tucked in beside the WiFi button (which ends at x=26); the one on
+  // the right is the "there's a newer firmware" badge, and it outlives the one-off boot notice so
+  // the reminder stays visible until the user updates. They fit because the title block's lines are
+  // centred and short: "Flight Tracker" spans roughly x=78..162, the WiFi button ends at x=26 and
+  // the zoom buttons start at x=224. Static chrome - drawn once, so neither costs anything per frame.
+  tft.setTextColor(Theme::Primary(160));
+  tft.drawString("v" + String(FIRMWARE_VERSION), WIFI_BUTTON_MARGIN + WIFI_BUTTON_SIZE + 4, 2);
+
   if (updateChecker.HasUpdate()) {
     tft.setTextColor(lgfx::color888(255, 255, 0));
     tft.drawRightString("! v" + updateChecker.LatestVersion(), 220, 2);
   }
+
+  // ADS-B and weather source names. They used to live inside the radar sprite, flush against its
+  // bottom edge; now they sit one line lower, on the strip below it, which means they are chrome
+  // and have to be drawn here. DrawEmergencyBanner() shares that strip and clears only its middle
+  // so it can't wipe them - see the note there.
+  aircraftManager.DrawSourceLabels();
 
   // QEX, framed as a button: opens the data-source modal (see the QEX_HIT_* touch box, which is
   // deliberately larger than the frame so the tap target stays forgiving)
