@@ -23,12 +23,21 @@ private:
     unsigned long lastFetch = 999999999UL;
     bool lastFetchOk = true;
 
+    // Manual-refresh button, drawn right of the temperature. Ten minutes is a long time to stare at
+    // a reading you suspect is stale, so the user can force a round-trip - and, since that round
+    // trip blocks for a second or two, see that something is happening while it does.
+    enum class RefreshState { Idle, Fetching, Ok, Failed };
+    RefreshState refreshState = RefreshState::Idle;
+    unsigned long feedbackUntil = 0; // when the Ok/Failed flash falls back to Idle
+
     ConfigurationWebServer& configServer;
     HttpRequestManager& http;
     LGFX& tft;
 
     bool FetchFromOpenWeatherMap();
     bool FetchFromOpenMeteo();
+    bool Fetch();              // the round-trip itself, shared by the 10-minute poll and the manual refresh
+    void DrawRefreshButton();  // straight to the tft: it has to show up *before* a blocking fetch, not after
 
 public:
     WeatherManager(ConfigurationWebServer& config, HttpRequestManager& httpManager, LGFX& tftGfx)
@@ -41,4 +50,9 @@ public:
     void Update();
     void Draw();
     void ForceRedraw() { dirty = true; } // call after anything else has overwritten the tft, so the last known reading reappears
+
+    // Manual refresh: fetches temperature and wind right now instead of waiting out the 10-minute
+    // poll. Blocking, like the periodic fetch it reuses.
+    [[nodiscard]] bool IsRefreshButtonPressed(int screenX, int screenY) const;
+    void ForceRefresh();
 };

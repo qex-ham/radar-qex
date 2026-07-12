@@ -445,6 +445,14 @@ void loop()
     return;
   }
 
+  // bottom-left refresh button, beside the temperature -> fetch temperature and wind right now
+  // instead of waiting out the 10-minute poll. Blocks for a second or two, like the poll does; the
+  // button paints itself yellow before the fetch so the pause is explained rather than mysterious.
+  if (tapped && weatherManager.IsRefreshButtonPressed(touchX, touchY)) {
+    weatherManager.ForceRefresh();
+    return;
+  }
+
   // tap on the QEX label -> on-device data-source settings modal (ADS-B + weather API)
   if (tapped && InRect(touchX, touchY, QEX_HIT_X, QEX_HIT_Y, QEX_HIT_W, QEX_HIT_H)) {
     pendingDataSource = configServer.GetStoredString("data-source", "opensky");

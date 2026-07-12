@@ -9,6 +9,23 @@ constexpr int CORNER_PADDING = 4;
 constexpr int CORNER_REGION_WIDTH = 90;
 constexpr int CORNER_REGION_HEIGHT = 12;
 
+// Manual-refresh button. It sits just right of the temperature, inside the 12px row the temperature
+// already owns: the widest reading ("-10C") ends at x=28, so x=32 clears it. It has to be drawn by
+// WeatherManager rather than by the chrome, because Draw() clears this whole strip on every repaint
+// and would otherwise wipe it.
+constexpr int BTN_X = 32;
+constexpr int BTN_Y = 292; // 2px above the temperature row: the glyph reads better lifted off the baseline
+constexpr int BTN_SIZE = 12;
+
+// The drawn button is small; the touch target around it is not. 12px is far too fiddly to hit on a
+// resistive panel, so the hit box is more than twice that - and still clear of the QEX box (x>=80).
+constexpr int BTN_HIT_X = 26;
+constexpr int BTN_HIT_Y = 288;
+constexpr int BTN_HIT_W = 30;
+constexpr int BTN_HIT_H = 24;
+
+constexpr unsigned long FEEDBACK_MS = 1500; // how long the "updated"/"failed" state stays on screen
+
 // 8-point compass in the same Portuguese convention as the radar (L=Leste/East, O=Oeste/West)
 static const char* CardinalPoint(float degrees)
 {
@@ -82,8 +99,23 @@ bool WeatherManager::FetchFromOpenMeteo()
     return true;
 }
 
+bool WeatherManager::Fetch()
+{
+    // covers the HTTP round-trip AND the JSON parse inside Fetch* - both are heap-heavy and must
+    // not overlap AircraftManager's background fetch task's own fetch+parse (see NetworkLock.h)
+    const NetworkLock lock;
+    return (weatherSource == "open-meteo") ? FetchFromOpenMeteo() : FetchFromOpenWeatherMap();
+}
+
 void WeatherManager::Update()
 {
+    // let the "updated"/"failed" flash expire back into the plain button
+    if ((refreshState == RefreshState::Ok || refreshState == RefreshState::Failed)
+        && (long)(millis() - feedbackUntil) >= 0) {
+        refreshState = RefreshState::Idle;
+        dirty = true;
+    }
+
     const bool needsApiKey = weatherSource != "open-meteo";
     if (needsApiKey && apiKey.isEmpty()) return;
 
@@ -91,12 +123,53 @@ void WeatherManager::Update()
     if (now - lastFetch < (lastFetchOk ? fetchInterval : retryInterval)) return;
     lastFetch = now;
 
-    // covers the HTTP round-trip AND the JSON parse inside Fetch* - both are heap-heavy and must
-    // not overlap AircraftManager's background fetch task's own fetch+parse (see NetworkLock.h)
-    const NetworkLock lock;
-    lastFetchOk = (weatherSource == "open-meteo") ? FetchFromOpenMeteo() : FetchFromOpenWeatherMap();
-
+    lastFetchOk = Fetch();
     if (lastFetchOk) dirty = true;
+}
+
+void WeatherManager::ForceRefresh()
+{
+    const bool needsApiKey = weatherSource != "open-meteo";
+    if (needsApiKey && apiKey.isEmpty()) return; // no key, nothing to fetch with - the button would lie
+
+    // Paint the "working" state BEFORE the fetch, not after. The round-trip below blocks the render
+    // loop for a second or two (a full TLS handshake - the same price the 10-minute poll already
+    // pays), so without this the screen would simply freeze with no explanation for the tap.
+    refreshState = RefreshState::Fetching;
+    DrawRefreshButton();
+
+    lastFetchOk = Fetch();
+    lastFetch = millis(); // a manual refresh restarts the 10-minute clock; no point polling again straight away
+
+    refreshState = lastFetchOk ? RefreshState::Ok : RefreshState::Failed;
+    feedbackUntil = millis() + FEEDBACK_MS;
+    dirty = true; // repaints the readings and the button in its new state
+}
+
+bool WeatherManager::IsRefreshButtonPressed(int screenX, int screenY) const
+{
+    return screenX >= BTN_HIT_X && screenX <= BTN_HIT_X + BTN_HIT_W
+        && screenY >= BTN_HIT_Y && screenY <= BTN_HIT_Y + BTN_HIT_H;
+}
+
+// A circular arrow, at 12px: an almost-closed ring with an arrowhead at the gap. The colour is the
+// whole status indicator - there is no room down here for a word.
+void WeatherManager::DrawRefreshButton()
+{
+    const int cx = BTN_X + BTN_SIZE / 2;
+    const int cy = BTN_Y + BTN_SIZE / 2;
+
+    uint32_t colour;
+    switch (refreshState) {
+        case RefreshState::Fetching: colour = lgfx::color888(255, 255, 0); break; // yellow: working
+        case RefreshState::Ok:       colour = Theme::Primary(255);         break; // bright: just updated
+        case RefreshState::Failed:   colour = lgfx::color888(255, 0, 0);   break; // red: the fetch failed
+        default:                     colour = Theme::Primary(120);         break; // dim: idle, same weight as the readings
+    }
+
+    tft.fillRect(BTN_X, BTN_Y, BTN_SIZE, BTN_SIZE, lgfx::color888(0, 0, 0));
+    tft.drawArc(cx, cy, 3, 4, 40, 320, colour);
+    tft.fillTriangle(cx + 5, cy - 1, cx + 1, cy - 1, cx + 3, cy - 4, colour);
 }
 
 void WeatherManager::Draw()
@@ -123,4 +196,7 @@ void WeatherManager::Draw()
         : String((int)roundf(windDirectionDeg)) + "deg";
     const String windText = windDir + " " + String((int)roundf(windSpeedKmh)) + "km/h";
     tft.drawString(windText, CORNER_PADDING, footerY);
+
+    // last: both fillRects above overlap the button's row, so drawing it any earlier would erase it
+    DrawRefreshButton();
 }
