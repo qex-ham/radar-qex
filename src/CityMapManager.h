@@ -27,11 +27,22 @@ private:
     SdCardManager& sdCardManager;
     AircraftManager& aircraftManager;
 
-    JsonDocument mapCache; // { "name", "lat", "lon", "points": [[lat,lon], ...] }
+    // { "name", "lat", "lon", "rings": [ [[lat,lon], ...], ... ] }
+    //
+    // A list of rings, not a single point list: a city's boundary can arrive as a MultiPolygon (a
+    // town with an exclave, an island group) or as a Polygon with holes (another municipality
+    // enclosed inside it). Flattening those into one list would draw a stray line from the end of
+    // one piece to the start of the next, straight across the map. Maps cached by older firmware
+    // carry a flat "points" list instead, and Draw() still understands it.
+    JsonDocument mapCache;
     bool mapLoaded = false;
 
     bool FetchAndStageFromNominatim(double lat, double lon);
     bool FlushStagedMapToSd();
+    bool LoadMapFile(const String& path);
+    bool SaveMapToSd(const JsonDocument& doc, const String& path);
+    void DrawRing(LGFX_Sprite& backbuffer, JsonArrayConst ring,
+                  double centreLat, double centreLon, double radius, double minimumSpan) const;
 
 public:
     CityMapManager(ConfigurationWebServer& config, HttpRequestManager& httpManager, SdCardManager& sdCard, AircraftManager& aircraft)
