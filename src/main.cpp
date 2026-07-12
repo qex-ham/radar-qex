@@ -14,6 +14,7 @@
 #include "TimeManager.h"
 #include "StatusLed.h"
 #include "TouchCalibration.h"
+#include "UpdateChecker.h"
 #include "DrawHelpers.h"
 #include "models/Aircraft.h"
 #include "models/TrackedAircraft.h"
@@ -102,6 +103,7 @@ AircraftManager aircraftManager(configServer, authHandler, aircraftHttp, tft, st
 CityMapManager cityMapManager(configServer, http, sdCardManager, aircraftManager);
 WeatherManager weatherManager(configServer, http, tft);
 TimeManager timeManager(configServer, tft);
+UpdateChecker updateChecker(http, tft); // main-thread HTTP: it only ever runs during setup()
 
 enum class ScreenState { Main, AircraftDetail, ConfirmWifiReset, DataSourceSettings };
 ScreenState currentScreen = ScreenState::Main;
@@ -133,6 +135,15 @@ void DrawMainChrome()
   tft.drawCentreString(WiFi.localIP().toString(), tft.width() / 2, infoY);
   infoY += titleLineHeight;
   tft.drawCentreString(cityMapManager.GetCityName(), tft.width() / 2, infoY);
+
+  // "new firmware" badge, on the title line. It outlives the one-off boot notice, so the reminder
+  // stays visible until the user actually updates. It fits because the title block's lines are
+  // centred and short: "Flight Tracker" ends around x=162 and the zoom buttons start at x=224,
+  // leaving this strip free. Static chrome - drawn once, so it costs nothing per frame.
+  if (updateChecker.HasUpdate()) {
+    tft.setTextColor(lgfx::color888(255, 255, 0));
+    tft.drawRightString("! v" + updateChecker.LatestVersion(), 220, 2);
+  }
 
   // QEX, framed as a button: opens the data-source modal (see the QEX_HIT_* touch box, which is
   // deliberately larger than the frame so the tap target stays forgiving)
@@ -321,6 +332,12 @@ void setup()
   // fetch a fresh city outline if the coordinates changed since the last one cached on SD -
   // restarts the device if it stages a refresh (see CityMapManager for why)
   cityMapManager.RefreshIfNeeded();
+
+  // "there's a newer firmware" check. Runs here, before the managers start, for two reasons: the
+  // fetch task doesn't exist yet (so its TLS can't collide with ours), and the heap is at its
+  // least fragmented - the largest contiguous block is ~86KB at this point versus ~51KB once the
+  // system is warm, and a TLS handshake needs 35-45KB of it.
+  updateChecker.CheckOnBoot();
 
   // begin background server for configuration
   configServer.Initialise();
