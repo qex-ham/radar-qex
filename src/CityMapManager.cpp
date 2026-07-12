@@ -109,8 +109,8 @@ void CityMapManager::RefreshIfNeeded()
     if (latStr.isEmpty() || lonStr.isEmpty())
         return; // not configured yet
 
-    const double activeLat = latStr.toDouble();
-    const double activeLon = lonStr.toDouble();
+    const double activeLat = ConfigurationWebServer::ParseDecimal(latStr);
+    const double activeLon = ConfigurationWebServer::ParseDecimal(lonStr);
 
     if (mapLoaded) {
         const double cachedLat = mapCache["lat"] | 0.0;
@@ -141,7 +141,8 @@ bool CityMapManager::ForceRefresh()
     }
 
     Serial.println("[CityMapManager] Manual refresh requested; fetching new city outline...");
-    return FetchAndStageFromNominatim(latStr.toDouble(), lonStr.toDouble());
+    return FetchAndStageFromNominatim(ConfigurationWebServer::ParseDecimal(latStr),
+                                      ConfigurationWebServer::ParseDecimal(lonStr));
 }
 
 bool CityMapManager::FetchAndStageFromNominatim(double lat, double lon)

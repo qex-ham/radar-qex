@@ -20,8 +20,8 @@ static const char* CardinalPoint(float degrees)
 
 void WeatherManager::Initialise()
 {
-    lat = configServer.GetStoredString("latitude").toDouble();
-    lon = configServer.GetStoredString("longitude").toDouble();
+    lat = configServer.GetStoredDouble("latitude", 0.0);
+    lon = configServer.GetStoredDouble("longitude", 0.0);
     apiKey = configServer.GetStoredString("owm-key");
 
     const String source = configServer.GetStoredString("weather-source");

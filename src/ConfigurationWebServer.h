@@ -50,6 +50,17 @@ public:
     [[nodiscard]] const String GetStoredString(const char* key) { return GetStoredString(key, ""); }
     [[nodiscard]] const String GetStoredString(const char* key, const char* defaultValue);
 
+    // ALWAYS read numeric config through this, never through GetStoredString().toDouble().
+    //
+    // toDouble() is atof(), which stops dead at the first character it doesn't understand and
+    // reports no error at all: "-27,59" parses as -27.0, silently moving the radar 65km without a
+    // single warning anywhere. A decimal comma is not far-fetched - it is what a Portuguese browser
+    // *displays* in the config form, and what anyone hand-editing config.json on the SD card would
+    // naturally type. ParseDecimal() normalises the separator before converting, so a comma can't
+    // reach a coordinate no matter which way the value got in.
+    [[nodiscard]] static double ParseDecimal(const String& value); // exposed for callers that already hold the string
+    [[nodiscard]] double GetStoredDouble(const char* key, double defaultValue);
+
     // Persists new data-source / weather-source selections (from the on-device QEX modal) using the
     // exact same NVS-staging + storage-backend logic as the web /save handler, so an on-device
     // change behaves identically to editing via the browser. The caller restarts afterwards to

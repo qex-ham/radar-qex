@@ -9,7 +9,7 @@ constexpr int MIN_SANE_YEAR = 2024; // guards against drawing 1970-01-01 before 
 
 void TimeManager::Initialise()
 {
-    utcOffsetHours = configServer.GetStoredString("tz-offset").toFloat();
+    utcOffsetHours = (float)configServer.GetStoredDouble("tz-offset", 0.0); // half-hour zones exist (e.g. -3.5), so this is not an int
     SyncTime();
 }
 

@@ -431,6 +431,16 @@ void ConfigurationWebServer::Initialise() {
             return param != nullptr ? param->value() : "";
             };
 
+        // Numeric fields are stored with a dot, always. A browser normalises <input type="number">
+        // back to a dot before submitting, so this shouldn't fire - but storing the raw string means
+        // trusting every current and future client to do that. Normalising on the way IN keeps the
+        // stored config canonical, which is what the SD-card JSON and every reader downstream expect.
+        auto DecimalFieldOrDefault = [&FieldOrDefault](const char* paramName) -> String {
+            String value = FieldOrDefault(paramName);
+            value.replace(',', '.');
+            return value;
+            };
+
         // secrets: a masked value (contains '*') means the user didn't change it - keep the old one
         String openskySecret = FieldOrDefault("opensky-secret");
         if (openskySecret.indexOf('*') != -1)
@@ -445,10 +455,10 @@ void ConfigurationWebServer::Initialise() {
         // here (storage="sd-pending") and actually flushed to the card on the next boot, before
         // the display claims the bus (see LoadActiveStorageCache()). The restart happens either way.
         prefs.begin("config", false);
-        prefs.putString("latitude", FieldOrDefault("latitude"));
-        prefs.putString("longitude", FieldOrDefault("longitude"));
-        prefs.putString("radius", FieldOrDefault("radius"));
-        prefs.putString("tz-offset", FieldOrDefault("tz-offset"));
+        prefs.putString("latitude", DecimalFieldOrDefault("latitude"));
+        prefs.putString("longitude", DecimalFieldOrDefault("longitude"));
+        prefs.putString("radius", DecimalFieldOrDefault("radius"));
+        prefs.putString("tz-offset", DecimalFieldOrDefault("tz-offset"));
         prefs.putString("footer", FieldOrDefault("footer"));
         prefs.putString("data-source", FieldOrDefault("data-source"));
         prefs.putString("opensky-id", FieldOrDefault("opensky-id"));
@@ -625,4 +635,19 @@ const String ConfigurationWebServer::GetStoredString(const char* key, const char
     const String value = prefs.getString(key, defaultValue);
     prefs.end();
     return value;
+}
+
+// See the warning in the header: a decimal comma must never reach atof().
+double ConfigurationWebServer::ParseDecimal(const String& value)
+{
+    String normalised = value;
+    normalised.replace(',', '.');
+    return normalised.toDouble();
+}
+
+double ConfigurationWebServer::GetStoredDouble(const char* key, double defaultValue)
+{
+    const String value = GetStoredString(key, "");
+    if (value.isEmpty()) return defaultValue; // unset - "" would otherwise parse as a perfectly plausible 0.0
+    return ParseDecimal(value);
 }

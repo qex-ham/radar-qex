@@ -15,9 +15,9 @@ constexpr int SOURCE_ROW_Y = 274;
 void AircraftManager::Initialise()
 {
     // get centre point + radius
-    lat = configServer.GetStoredString("latitude").toDouble();
-    lon = configServer.GetStoredString("longitude").toDouble();
-    rad = configServer.GetStoredString("radius").toDouble();
+    lat = configServer.GetStoredDouble("latitude", 0.0);
+    lon = configServer.GetStoredDouble("longitude", 0.0);
+    rad = configServer.GetStoredDouble("radius", 1.0);
 
     // configuration
     const String renderText = configServer.GetStoredString("infotext");

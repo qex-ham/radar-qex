@@ -2,6 +2,8 @@
 
 #include <WiFiManager.h>
 
+#include "Theme.h"
+
 namespace WiFiManagerHelpers
 {
     constexpr const char* WiFiManagerName = "MicroRadar-Setup";
@@ -13,7 +15,7 @@ namespace WiFiManagerHelpers
 
         wm.setAPCallback([&tft](WiFiManager* wifiManager) {
             tft.fillScreen(lgfx::color888(0, 0, 0));
-            tft.setTextColor(lgfx::color888(0, 255, 0));
+            tft.setTextColor(Theme::Primary(255));
 
             const int lineHeight = tft.fontHeight() + 10;
             tft.drawCenterString("- SETUP -", tft.width() / 2, tft.height() / 2 - lineHeight);

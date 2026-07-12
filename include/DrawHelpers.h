@@ -2,6 +2,7 @@
 
 #include <utility>
 #include "LGFX.h"
+#include "Theme.h"
 
 // North-up equirectangular projection shared by anything that plots lat/lon onto the radar
 // backbuffer (aircraft, city outline, ...), so they all stay aligned under the same zoom/pan.
@@ -46,7 +47,7 @@ inline void DrawScanLines(LGFX_Sprite& buf, const int x0, const int y0, const in
         uint8_t brightness = (uint8_t)(t * trailBrightness);
 
         auto [ex, ey] = clamp(x1 + (px * (i * spacing)), y1 + (py * (i * spacing)));
-        buf.drawLine(x0, y0, ex, ey, lgfx::color888(0, brightness, 0));
+        buf.drawLine(x0, y0, ex, ey, Theme::Primary(brightness)); // fading trail behind the sweep
     }
 
     for (int w = 0; w < lineWidth; w++) {
@@ -55,6 +56,6 @@ inline void DrawScanLines(LGFX_Sprite& buf, const int x0, const int y0, const in
         float oy = py * offset;
 
         auto [ex, ey] = clamp(x1 + (px * (thickness * spacing)) + ox, y1 + (py * (thickness * spacing)) + oy);
-        buf.drawLine(x0 + ox, y0 + oy, ex, ey, lgfx::color888(0, 200, 0));
+        buf.drawLine(x0 + ox, y0 + oy, ex, ey, Theme::Primary(200)); // the sweep line itself
     }
 }
