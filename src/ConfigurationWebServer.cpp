@@ -1,9 +1,30 @@
 #include "ConfigurationWebServer.h"
 #include "CityMapManager.h"
+#include "WiFiNetworkStore.h"
 #include <ESPmDNS.h>
 #include <SD.h>
 
 static constexpr const char* SD_CONFIG_PATH = "/microradar_config.json";
+
+// An SSID is user-controlled text that ends up inside an HTML attribute, so it has to be escaped -
+// a network named My "Home" & Co. would otherwise break the page apart.
+static String HtmlEscape(const String& text)
+{
+    String out;
+    out.reserve(text.length() + 8);
+    for (size_t i = 0; i < text.length(); i++) {
+        const char c = text[i];
+        switch (c) {
+            case '&':  out += "&amp;";  break;
+            case '<':  out += "&lt;";   break;
+            case '>':  out += "&gt;";   break;
+            case '"':  out += "&quot;"; break;
+            case '\'': out += "&#39;";  break;
+            default:   out += c;        break;
+        }
+    }
+    return out;
+}
 
 // HTML stored in flash
 // %PLACEHOLDER% tokens are substituted at serve time by the template processor
@@ -175,6 +196,32 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                             %CITYMAP%
                             class="px-3 sm:px-1 accent-green-500">
                     </label>
+                    <label class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                        <span title="One beep for a new aircraft, three for an emergency squawk. Needs a speaker plugged into the board's 2-pin connector.">Sound:</span>
+                        <input
+                            name="sound"
+                            type="checkbox"
+                            %SOUND%
+                            class="px-3 sm:px-1 accent-green-500">
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <!-- Labelled with the native language names on purpose: this page is in English,
+                         and someone who doesn't read English still recognises their own language. -->
+                    <span>Language / Idioma / Lingua:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="language" value="en" %LANG_EN% class="accent-green-500">
+                        <span>English</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="language" value="pt" %LANG_PT% class="accent-green-500">
+                        <span>Portugues</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="language" value="it" %LANG_IT% class="accent-green-500">
+                        <span>Italiano</span>
+                    </label>
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
@@ -249,6 +296,16 @@ static const char CONFIG_HTML[] PROGMEM = R"(
             </form>
         </fieldset>
 
+        <fieldset class="border border-green-500 p-5 w-full max-w-2xl mx-auto sm:mx-10 mt-4">
+            <legend class="px-2">Saved WiFi networks</legend>
+            <p class="text-sm mb-3 opacity-75">
+                Tried in this order on every boot, most recently used first. The device connects to
+                whichever one it finds on the air, so moving between places needs no setup. Only the
+                network names are shown here - the passwords never leave the device.
+            </p>
+            %WIFI_NETWORKS%
+        </fieldset>
+
         <fieldset class="border border-red-500 p-5 w-full max-w-2xl mx-auto sm:mx-10 mt-4">
             <legend class="px-2 text-red-500">Danger Zone</legend>
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
@@ -281,6 +338,18 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                 this.disabled = true;
                 document.getElementById('wifi-reset-result').textContent = 'WiFi credentials cleared - device is restarting...';
                 fetch('/wifi-reset', { method: 'POST' }).catch(() => {});
+            });
+
+            document.querySelectorAll('.wifi-forget').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const ssid = this.dataset.ssid;
+                    if (!confirm('Forget the network "' + ssid + '"? The device will ask for its password again next time it is the only one in range.')) return;
+                    this.disabled = true;
+                    // no restart needed: the list lives in NVS and is only read at boot
+                    fetch('/wifi-forget', { method: 'POST', body: new URLSearchParams({ ssid: ssid }) })
+                        .then(function() { location.reload(); })
+                        .catch(function() {});
+                });
             });
 
             document.getElementById('citymap-refresh-btn').addEventListener('click', function() {
@@ -362,11 +431,31 @@ void ConfigurationWebServer::Initialise() {
         const String infoTextEnabled = GetStoredString("infotext", "true");
         const String triangleEnabled = GetStoredString("triangle", "true");
         const String cityMapEnabled = GetStoredString("citymap", "true");
+        const String soundEnabled = GetStoredString("sound", "true");
         const String theme = GetStoredString("theme", "green");
+        const String language = GetStoredString("language", "en");
         const String orientation = GetStoredString("orientation", "usb");
         const String brightness = GetStoredString("brightness", "100");
         const String activeStorage = GetActiveStorageLocation();
         const bool sdAvailable = sdCardManager.IsAvailable();
+
+        // built here rather than inside the processor lambda, which captures by value and so can't
+        // reach the store. SSIDs only - a password is never sent to a browser.
+        String wifiNetworksHtml;
+        if (wifiNetworkStore == nullptr || wifiNetworkStore->IsEmpty()) {
+            wifiNetworksHtml = "<p class='opacity-75'>None saved yet.</p>";
+        } else {
+            int position = 1;
+            for (const auto& network : wifiNetworkStore->Networks()) {
+                const String safeSsid = HtmlEscape(network.ssid);
+                wifiNetworksHtml +=
+                    "<div class='flex items-center justify-between gap-2 border-b border-green-900 py-2'>"
+                    "<span>" + String(position++) + ". " + safeSsid + "</span>"
+                    "<button type='button' class='wifi-forget bg-red-500 text-black px-3 py-1 sm:py-0 cursor-pointer disabled:opacity-50' "
+                    "data-ssid=\"" + safeSsid + "\">Forget</button>"
+                    "</div>";
+            }
+        }
 
         // mask secrets before sending to client
         std::fill(openskySecret.begin(), openskySecret.end(), '*');
@@ -376,7 +465,7 @@ void ConfigurationWebServer::Initialise() {
         AsyncWebServerResponse* response = request->beginResponse(
             200, "text/html",
             (const uint8_t*)CONFIG_HTML, sizeof(CONFIG_HTML) - 1,
-            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, theme, orientation, brightness, activeStorage, sdAvailable]
+            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, soundEnabled, theme, language, orientation, brightness, activeStorage, sdAvailable, wifiNetworksHtml]
             (const String& var) -> String {
                 if (var == "LATITUDE")       return latitude;
                 if (var == "LONGITUDE")      return longitude;
@@ -397,6 +486,10 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "INFOTEXT")       return infoTextEnabled == "true" ? "checked" : "";
                 if (var == "TRIANGLE")       return triangleEnabled == "true" ? "checked" : "";
                 if (var == "CITYMAP")        return cityMapEnabled == "true" ? "checked" : "";
+                if (var == "SOUND")          return soundEnabled == "true" ? "checked" : "";
+                if (var == "LANG_EN")         return language == "pt" || language == "it" ? "" : "checked"; // English is the default
+                if (var == "LANG_PT")         return language == "pt" ? "checked" : "";
+                if (var == "LANG_IT")         return language == "it" ? "checked" : "";
                 if (var == "THEME_GREEN")     return theme == "red" ? "" : "checked"; // green is the default
                 if (var == "THEME_RED")       return theme == "red" ? "checked" : "";
                 if (var == "ORIENT_USB")      return orientation == "opposite" ? "" : "checked"; // USB side is the default
@@ -406,6 +499,7 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "STORAGE_SD")       return activeStorage == "sd" ? "checked" : "";
                 if (var == "SD_DISABLED")      return sdAvailable ? "" : "disabled";
                 if (var == "SD_UNAVAILABLE_HINT") return sdAvailable ? "" : " (not detected)";
+                if (var == "WIFI_NETWORKS")    return wifiNetworksHtml;
                 return "";
             }
         );
@@ -467,12 +561,14 @@ void ConfigurationWebServer::Initialise() {
         prefs.putString("weather-source", FieldOrDefault("weather-source"));
         prefs.putString("wind-format", FieldOrDefault("wind-format"));
         prefs.putString("theme", FieldOrDefault("theme"));
+        prefs.putString("language", FieldOrDefault("language"));
         prefs.putString("orientation", FieldOrDefault("orientation"));
         prefs.putString("brightness", FieldOrDefault("brightness"));
         prefs.putString("scanline", request->hasParam("scanline", true) ? "true" : "false");
         prefs.putString("triangle", request->hasParam("triangle", true) ? "true" : "false");
         prefs.putString("infotext", request->hasParam("infotext", true) ? "true" : "false");
         prefs.putString("citymap", request->hasParam("citymap", true) ? "true" : "false");
+        prefs.putString("sound", request->hasParam("sound", true) ? "true" : "false");
         prefs.putString("storage", targetStorage == "sd" ? "sd-pending" : "internal");
         prefs.end();
 
@@ -500,6 +596,21 @@ void ConfigurationWebServer::Initialise() {
         } else {
             request->send(200, "text/html", "Failed to fetch city map - check that coordinates are set and the Serial Monitor for details.");
         }
+        }
+    );
+
+    // Drop one remembered network. No restart: the list lives in NVS and is only read at boot, so
+    // the running connection is untouched - forgetting the network you're currently on simply means
+    // the device won't reconnect to it automatically next time.
+    server.on("/wifi-forget", HTTP_POST, [&](AsyncWebServerRequest* request) {
+        const auto* param = request->getParam("ssid", true);
+        if (param == nullptr || wifiNetworkStore == nullptr) {
+            request->send(400, "text/plain", "Missing ssid.");
+            return;
+        }
+
+        const bool removed = wifiNetworkStore->Forget(param->value());
+        request->send(200, "text/plain", removed ? "Network forgotten." : "That network wasn't saved.");
         }
     );
 
@@ -558,11 +669,13 @@ bool ConfigurationWebServer::FlushNvsConfigToSd()
     doc["weather-source"] = prefs.getString("weather-source", "openweathermap");
     doc["wind-format"] = prefs.getString("wind-format", "degrees");
     doc["theme"] = prefs.getString("theme", "green");
+    doc["language"] = prefs.getString("language", "en");
     doc["orientation"] = prefs.getString("orientation", "usb");
     doc["brightness"] = prefs.getString("brightness", "100");
     doc["scanline"] = prefs.getString("scanline", "true");
     doc["triangle"] = prefs.getString("triangle", "true");
     doc["infotext"] = prefs.getString("infotext", "true");
+    doc["sound"] = prefs.getString("sound", "true");
     prefs.end();
 
     File file = SD.open(SD_CONFIG_PATH, FILE_WRITE);
@@ -594,12 +707,14 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     const String owmKey        = GetStoredString("owm-key", "");
     const String windFormat    = GetStoredString("wind-format", "degrees");
     const String theme         = GetStoredString("theme", "green");
+    const String language      = GetStoredString("language", "en");
     const String orientation   = GetStoredString("orientation", "usb");
     const String brightness    = GetStoredString("brightness", "100");
     const String scanline      = GetStoredString("scanline", "true");
     const String triangle      = GetStoredString("triangle", "true");
     const String infotext      = GetStoredString("infotext", "true");
     const String citymap       = GetStoredString("citymap", "true");
+    const String sound         = GetStoredString("sound", "true");
 
     prefs.begin("config", false);
     prefs.putString("latitude", latitude);
@@ -614,12 +729,14 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     prefs.putString("weather-source", weatherSource); // the newly chosen weather source
     prefs.putString("wind-format", windFormat);
     prefs.putString("theme", theme);
+    prefs.putString("language", language);
     prefs.putString("orientation", orientation);
     prefs.putString("brightness", brightness);
     prefs.putString("scanline", scanline);
     prefs.putString("triangle", triangle);
     prefs.putString("infotext", infotext);
     prefs.putString("citymap", citymap);
+    prefs.putString("sound", sound);
     prefs.putString("storage", usingSd ? "sd-pending" : "internal");
     prefs.end();
 }

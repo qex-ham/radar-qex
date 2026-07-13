@@ -1,7 +1,11 @@
 #include "AircraftManager.h"
 #include "DrawHelpers.h"
 #include "NetworkLock.h"
+#include "Language.h"
 #include "Theme.h"
+
+using Lang::Str;
+using Lang::T;
 
 constexpr int SCREEN_SIZE = 240;
 constexpr int SCREEN_SIZE_DIV_2 = (SCREEN_SIZE / 2);
@@ -308,18 +312,30 @@ void AircraftManager::Update()
 
     const unsigned long now = millis();
 
+    // Everything in the sky is "new" on the first poll, so the opening batch lights and sounds
+    // nothing: a dozen beeps in a row at boot reads as a fault, not as a dozen aircraft.
+    const bool announce = firstBatchSeen;
+    firstBatchSeen = true;
+
     for (auto& ac : aircraft) {
         auto it = trackedAircraft.find(ac.icao24);
         if (it == trackedAircraft.end()) {
             trackedAircraft.emplace(ac.icao24, TrackedAircraft{ ac, now });
-            if (IsEmergencySquawk(ac.squawk))
+            if (!announce) continue;
+
+            if (IsEmergencySquawk(ac.squawk)) {
                 led.StartBlink(StatusLed::Color::Red, 3);
-            else
+                buzzer.Beep(Buzzer::Pattern::Emergency);
+            } else {
                 led.StartBlink(StatusLed::Color::Green, 2);
+                buzzer.Beep(Buzzer::Pattern::NewAircraft);
+            }
         } else {
             // blink red on the transition into an emergency squawk, not just on first appearance
-            if (!IsEmergencySquawk(it->second.state.squawk) && IsEmergencySquawk(ac.squawk))
+            if (!IsEmergencySquawk(it->second.state.squawk) && IsEmergencySquawk(ac.squawk)) {
                 led.StartBlink(StatusLed::Color::Red, 3);
+                buzzer.Beep(Buzzer::Pattern::Emergency);
+            }
             it->second.Update(ac, now);
         }
     }
@@ -497,10 +513,10 @@ void AircraftManager::DrawRadarCircles(LGFX_Sprite& backbuffer) const
     backbuffer.setTextSize(1.5f);
     backbuffer.setTextColor(lgfx::color888(255, 255, 0)); // QEX yellow
     const int cardinalLineHeight = backbuffer.fontHeight();
-    backbuffer.drawCentreString("N", CENTRE, LABEL_PADDING);
-    backbuffer.drawCentreString("S", CENTRE, SCREEN_SIZE - LABEL_PADDING - cardinalLineHeight);
-    backbuffer.drawString("O", LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
-    backbuffer.drawRightString("L", SCREEN_SIZE - LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
+    backbuffer.drawCentreString(T(Str::CardinalNorth), CENTRE, LABEL_PADDING);
+    backbuffer.drawCentreString(T(Str::CardinalSouth), CENTRE, SCREEN_SIZE - LABEL_PADDING - cardinalLineHeight);
+    backbuffer.drawString(T(Str::CardinalWest), LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
+    backbuffer.drawRightString(T(Str::CardinalEast), SCREEN_SIZE - LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
 
     // the source labels used to sit here, in the sprite's bottom corners. They now live one line
     // lower, on the strip below the radar - see DrawSourceLabels().
@@ -576,7 +592,7 @@ void AircraftManager::DrawAircraftDetailScreen(const Aircraft& aircraft, const A
     tft.fillScreen(lgfx::color888(0, 0, 0));
     tft.setTextColor(Theme::Primary(255));
     tft.setTextSize(2);
-    tft.drawCentreString("Aircraft Info", tft.width() / 2, 8);
+    tft.drawCentreString(T(Str::AircraftInfo), tft.width() / 2, 8);
 
     tft.setTextSize(1);
     tft.setTextColor(Theme::Primary(200));
@@ -588,29 +604,30 @@ void AircraftManager::DrawAircraftDetailScreen(const Aircraft& aircraft, const A
         y += lineHeight;
         };
 
+    // ICAO24 and Squawk stay put: they're aviation terms, identical in all three languages
     drawField("ICAO24", aircraft.icao24);
-    drawField("Callsign", aircraft.callsign);
-    drawField("Country", aircraft.originCountry);
+    drawField(T(Str::Callsign), aircraft.callsign);
+    drawField(T(Str::Country), aircraft.originCountry);
 
     // "..." while the fetch task is still asking hexdb; "-" once we know there simply is no route
     // on file for this callsign (private and military flights usually have none)
     const String origin = route.resolved ? (route.origin.isEmpty() ? "-" : route.origin) : "...";
     const String destination = route.resolved ? (route.destination.isEmpty() ? "-" : route.destination) : "...";
-    drawField("Origem", origin);
-    drawField("Destino", destination);
+    drawField(T(Str::Origin), origin);
+    drawField(T(Str::Destination), destination);
 
     drawField("Longitude", String(aircraft.longitude, 6));
     drawField("Latitude", String(aircraft.latitude, 6));
-    drawField("Baro Alt", String(aircraft.baroAltitude) + " m");
-    drawField("Velocity", String(aircraft.velocity * 3.6f) + " km/h");
-    drawField("Track", String(aircraft.trueTrack) + " deg");
-    drawField("Vert Rate", String(aircraft.verticalRate) + " m/s");
+    drawField(T(Str::BaroAlt), String(aircraft.baroAltitude) + " m");
+    drawField(T(Str::Velocity), String(aircraft.velocity * 3.6f) + " km/h");
+    drawField(T(Str::Track), String(aircraft.trueTrack) + " deg");
+    drawField(T(Str::VertRate), String(aircraft.verticalRate) + " m/s");
     drawField("Squawk", aircraft.squawk);
-    drawField("Category", aircraft.category);
+    drawField(T(Str::Category), aircraft.category);
 
     tft.setTextSize(2);
     tft.setTextColor(Theme::Primary(255));
-    tft.drawCentreString("< Voltar", tft.width() / 2, DETAIL_BACK_BUTTON_Y);
+    tft.drawCentreString(T(Str::Back), tft.width() / 2, DETAIL_BACK_BUTTON_Y);
 }
 
 void AircraftManager::DrawAircraftLostScreen(const String& icao24) const
@@ -618,15 +635,15 @@ void AircraftManager::DrawAircraftLostScreen(const String& icao24) const
     tft.fillScreen(lgfx::color888(0, 0, 0));
     tft.setTextColor(Theme::Primary(255));
     tft.setTextSize(2);
-    tft.drawCentreString("Aircraft Info", tft.width() / 2, 8);
+    tft.drawCentreString(T(Str::AircraftInfo), tft.width() / 2, 8);
 
     tft.setTextSize(1);
     tft.setTextColor(lgfx::color888(255, 140, 0));
-    tft.drawCentreString("Sinal perdido para " + icao24, tft.width() / 2, tft.height() / 2 - 4);
+    tft.drawCentreString(String(T(Str::SignalLostFor)) + icao24, tft.width() / 2, tft.height() / 2 - 4);
 
     tft.setTextSize(2);
     tft.setTextColor(Theme::Primary(255));
-    tft.drawCentreString("< Voltar", tft.width() / 2, DETAIL_BACK_BUTTON_Y);
+    tft.drawCentreString(T(Str::Back), tft.width() / 2, DETAIL_BACK_BUTTON_Y);
 }
 
 // live detail view: called every frame while the overlay is open; only actually redraws

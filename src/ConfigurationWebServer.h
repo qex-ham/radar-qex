@@ -9,6 +9,7 @@
 
 class CityMapManager; // forward-declared: avoids a circular include with CityMapManager.h, which
                        // itself depends on ConfigurationWebServer for reading stored coordinates
+class WiFiNetworkStore;
 
 class ConfigurationWebServer {
 private:
@@ -17,6 +18,7 @@ private:
     WiFiManager& wm;
     SdCardManager& sdCardManager;
     CityMapManager* cityMapManager = nullptr; // wired via SetCityMapManager() after both globals exist
+    WiFiNetworkStore* wifiNetworkStore = nullptr; // wired via SetWiFiNetworkStore(); the page lists the saved SSIDs (never the passwords)
 
     // config values live either in NVS (Preferences) or, if the user picked SD storage and a
     // card is present, in a JSON file on the SD card. The "storage" key itself always lives in
@@ -46,6 +48,10 @@ public:
     // once, after both globals are constructed (e.g. as the first line of setup()) - the two
     // classes reference each other, so this indirection avoids a constructor-order cycle.
     void SetCityMapManager(CityMapManager& manager) { cityMapManager = &manager; }
+
+    // Lets the config page list the remembered WiFi networks and drop one. Call before Initialise(),
+    // which is what registers the /wifi-forget route.
+    void SetWiFiNetworkStore(WiFiNetworkStore& store) { wifiNetworkStore = &store; }
 
     [[nodiscard]] const String GetStoredString(const char* key) { return GetStoredString(key, ""); }
     [[nodiscard]] const String GetStoredString(const char* key, const char* defaultValue);

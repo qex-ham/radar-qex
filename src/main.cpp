@@ -13,13 +13,19 @@
 #include "WeatherManager.h"
 #include "TimeManager.h"
 #include "StatusLed.h"
+#include "Buzzer.h"
 #include "TouchCalibration.h"
 #include "UpdateChecker.h"
+#include "WiFiNetworkStore.h"
+#include "Language.h"
 #include "Version.h"
 #include "DrawHelpers.h"
 #include "models/Aircraft.h"
 #include "models/TrackedAircraft.h"
 #include "Theme.h"
+
+using Lang::Str; // the on-screen strings are looked up constantly below; T(Str::Save) reads better than Lang::T(Lang::Str::Save)
+using Lang::T;
 
 constexpr int SCREEN_SIZE = 240;
 constexpr int SCREEN_SIZE_DIV_2 = (SCREEN_SIZE / 2);
@@ -100,11 +106,13 @@ HttpRequestManager aircraftHttp;
 OpenSkyAuthTokenHandler authHandler(aircraftHttp);
 
 StatusLed statusLed;
-AircraftManager aircraftManager(configServer, authHandler, aircraftHttp, tft, statusLed);
+Buzzer buzzer;
+AircraftManager aircraftManager(configServer, authHandler, aircraftHttp, tft, statusLed, buzzer);
 CityMapManager cityMapManager(configServer, http, sdCardManager, aircraftManager);
 WeatherManager weatherManager(configServer, http, tft);
 TimeManager timeManager(configServer, tft);
 UpdateChecker updateChecker(http, tft); // main-thread HTTP: it only ever runs during setup()
+WiFiNetworkStore wifiStore;
 
 enum class ScreenState { Main, AircraftDetail, ConfirmWifiReset, DataSourceSettings };
 ScreenState currentScreen = ScreenState::Main;
@@ -206,17 +214,17 @@ void DrawWifiResetDialog()
   const int cx = DIALOG_X + DIALOG_W / 2;
   tft.setTextSize(1);
   tft.setTextColor(Theme::Primary(255));
-  tft.drawCentreString("Resetar rede WiFi?", cx, DIALOG_Y + 14);
+  tft.drawCentreString(T(Str::ResetWifiTitle), cx, DIALOG_Y + 14);
   tft.setTextColor(Theme::Primary(160));
-  tft.drawCentreString("Apaga a rede salva e", cx, DIALOG_Y + 30);
-  tft.drawCentreString("reinicia o dispositivo.", cx, DIALOG_Y + 42);
+  tft.drawCentreString(T(Str::ResetWifiLine1), cx, DIALOG_Y + 30);
+  tft.drawCentreString(T(Str::ResetWifiLine2), cx, DIALOG_Y + 42);
 
   const int btnTextOffsetY = (DIALOG_BTN_H - tft.fontHeight()) / 2;
 
   // Cancel button (outlined)
   tft.drawRect(DIALOG_CANCEL_X, DIALOG_BTN_Y, DIALOG_BTN_W, DIALOG_BTN_H, Theme::Primary(200));
   tft.setTextColor(Theme::Primary(200));
-  tft.drawCentreString("Cancelar", DIALOG_CANCEL_X + DIALOG_BTN_W / 2, DIALOG_BTN_Y + btnTextOffsetY);
+  tft.drawCentreString(T(Str::Cancel), DIALOG_CANCEL_X + DIALOG_BTN_W / 2, DIALOG_BTN_Y + btnTextOffsetY);
 
   // OK button (filled, so it reads as the primary action)
   tft.fillRect(DIALOG_OK_X, DIALOG_BTN_Y, DIALOG_BTN_W, DIALOG_BTN_H, Theme::Primary(160));
@@ -251,17 +259,17 @@ void DrawDataSourceDialog()
   tft.setTextSize(1);
 
   tft.setTextColor(Theme::Primary(255));
-  tft.drawCentreString("Fontes de dados", cx, DS_Y + 8);
+  tft.drawCentreString(T(Str::DataSources), cx, DS_Y + 8);
 
   tft.setTextColor(Theme::Primary(160));
-  tft.drawString("Avioes (ADS-B):", DS_X + 10, DS_ADSB_ROW_Y - 12);
+  tft.drawString(T(Str::AircraftAdsb), DS_X + 10, DS_ADSB_ROW_Y - 12);
   DrawSourceOption(DS_SRC_1_X, DS_ADSB_ROW_Y, DS_SRC_W, "OpenSky", pendingDataSource == "opensky");
   DrawSourceOption(DS_SRC_2_X, DS_ADSB_ROW_Y, DS_SRC_W, "adsb.lol", pendingDataSource == "adsblol");
   // the narrow chip can't fit "airplanes.live"; the full name is on the radar's source label
   DrawSourceOption(DS_SRC_3_X, DS_ADSB_ROW_Y, DS_SRC_W, "apl.live", pendingDataSource == "airplaneslive");
 
   tft.setTextColor(Theme::Primary(160));
-  tft.drawString("Tempo:", DS_X + 10, DS_WX_ROW_Y - 12);
+  tft.drawString(T(Str::Weather), DS_X + 10, DS_WX_ROW_Y - 12);
   DrawSourceOption(DS_OPT_LEFT_X, DS_WX_ROW_Y, DS_OPT_W, "OpenWeather", pendingWeatherSource == "openweathermap");
   DrawSourceOption(DS_OPT_RIGHT_X, DS_WX_ROW_Y, DS_OPT_W, "Open-Meteo", pendingWeatherSource == "open-meteo");
 
@@ -269,11 +277,105 @@ void DrawDataSourceDialog()
 
   tft.drawRect(DS_OPT_LEFT_X, DS_BTN_Y, DS_BTN_W, DS_BTN_H, Theme::Primary(200));
   tft.setTextColor(Theme::Primary(200));
-  tft.drawCentreString("Cancelar", DS_OPT_LEFT_X + DS_BTN_W / 2, DS_BTN_Y + btnTextOffsetY);
+  tft.drawCentreString(T(Str::Cancel), DS_OPT_LEFT_X + DS_BTN_W / 2, DS_BTN_Y + btnTextOffsetY);
 
   tft.fillRect(DS_OPT_RIGHT_X, DS_BTN_Y, DS_BTN_W, DS_BTN_H, Theme::Primary(160));
   tft.setTextColor(lgfx::color888(0, 0, 0));
-  tft.drawCentreString("Salvar", DS_OPT_RIGHT_X + DS_BTN_W / 2, DS_BTN_Y + btnTextOffsetY);
+  tft.drawCentreString(T(Str::Save), DS_OPT_RIGHT_X + DS_BTN_W / 2, DS_BTN_Y + btnTextOffsetY);
+}
+
+constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 8000; // per network; a healthy AP answers in 2-3s
+
+// one line of progress under the heading, so a slow connect reads as work rather than a hang
+void ShowWiFiStatus(const String& message)
+{
+  const int y = tft.height() / 2 + 16;
+  tft.fillRect(0, y, tft.width(), 10, lgfx::color888(0, 0, 0));
+  tft.setTextSize(1);
+  tft.setTextColor(Theme::Primary(160));
+  tft.drawCentreString(message, tft.width() / 2, y);
+}
+
+bool WaitForWiFi()
+{
+  const unsigned long deadline = millis() + WIFI_CONNECT_TIMEOUT_MS;
+  while ((long)(millis() - deadline) < 0) {
+    if (WiFi.status() == WL_CONNECTED) return true;
+    delay(100);
+  }
+  return false;
+}
+
+bool TryNetwork(const WiFiNetworkStore::Network& network)
+{
+  ShowWiFiStatus("Trying " + network.ssid + "...");
+  WiFi.begin(network.ssid.c_str(), network.password.c_str());
+  return WaitForWiFi();
+}
+
+// Connects without asking the user anything, whenever it possibly can: the last network first, then
+// any other remembered network that's actually on the air. The captive portal is the last resort,
+// not the first step - which is the whole point, so that moving between home and work stops meaning
+// "type the password again".
+void ConnectToWiFi()
+{
+  tft.fillScreen(lgfx::color888(0, 0, 0));
+  tft.setTextSize(1);
+  tft.setTextColor(Theme::Primary(255));
+  tft.drawCentreString("Connecting to WiFi...", tft.width() / 2, tft.height() / 2);
+
+  wifiStore.Load();
+  WiFi.mode(WIFI_STA);
+
+  const auto& saved = wifiStore.Networks();
+
+  if (saved.empty()) {
+    // First boot on a firmware that keeps this list, so it's empty - but the credentials the captive
+    // portal saved still live in the ESP-IDF's own WiFi storage. Use them, and the Remember() at the
+    // bottom folds them into the list: an existing user is never sent back through the portal just
+    // for having updated the firmware.
+    ShowWiFiStatus("Trying the saved network...");
+    WiFi.begin();
+    WaitForWiFi();
+  } else {
+    // The most recently used network, tried directly - no scan, so it's the fast path. It's also the
+    // only path that can reach a hidden SSID, which by definition never shows up in a scan.
+    TryNetwork(saved[0]);
+  }
+
+  // Nothing? Then we've moved. Scan, and try the remembered networks that are actually on the air,
+  // most recently used first. This is the home -> work -> home case, and it asks the user for
+  // nothing at all.
+  if (WiFi.status() != WL_CONNECTED && saved.size() > 1) {
+    ShowWiFiStatus("Looking for known networks...");
+    const int found = WiFi.scanNetworks();
+
+    for (size_t i = 1; i < saved.size() && WiFi.status() != WL_CONNECTED; i++) {
+      bool onAir = false;
+      for (int j = 0; j < found; j++) {
+        if (WiFi.SSID(j) == saved[i].ssid) { onAir = true; break; }
+      }
+      if (onAir) TryNetwork(saved[i]);
+    }
+
+    WiFi.scanDelete();
+  }
+
+  // Still nothing: we're somewhere genuinely new. Fall back to the captive portal, exactly as the
+  // firmware always did. Listing the saved networks here instead would be useless - not one of them
+  // is transmitting, so there'd be nothing to connect to.
+  if (WiFi.status() != WL_CONNECTED) {
+    ShowWiFiStatus("No known network found.");
+    WiFiManagerHelpers::ConfigureWiFiManager(wm, tft);
+    wm.setSaveConfigCallback([]() { wifiPortalSavedConfig = true; });
+    wm.autoConnect(WiFiManagerHelpers::WiFiManagerName);
+  }
+
+  // Whatever got us online - the list, the ESP-IDF's own store, or the portal - is remembered and
+  // moved to the front. WiFi.psk() reads back the password the successful connection actually used,
+  // which is what lets the portal's networks join the list without touching the portal itself.
+  if (WiFi.status() == WL_CONNECTED)
+    wifiStore.Remember(WiFi.SSID(), WiFi.psk());
 }
 
 void setup()
@@ -296,6 +398,7 @@ void setup()
   // pick the chrome palette before anything reaches the screen: the touch calibration routine below
   // is the first thing drawn, and it already paints in themed colours
   Theme::Initialise(configServer.GetStoredString("theme", "green"));
+  Lang::Initialise(configServer.GetStoredString("language", "en"));
 
   // initialise LGFX + screen
   tft.init();
@@ -317,14 +420,7 @@ void setup()
   backbuffer.setColorDepth(8);
   backbuffer.createSprite(SCREEN_SIZE, SCREEN_SIZE);
 
-  // establish WiFi connection
-  tft.fillScreen(lgfx::color888(0, 0, 0));
-  tft.setTextColor(Theme::Primary(255));
-  tft.drawCentreString("Connecting to WiFi...", tft.width() / 2, tft.height() / 2);
-
-  WiFiManagerHelpers::ConfigureWiFiManager(wm, tft);
-  wm.setSaveConfigCallback([]() { wifiPortalSavedConfig = true; });
-  wm.autoConnect(WiFiManagerHelpers::WiFiManagerName);
+  ConnectToWiFi();
 
   // The WiFi setup portal runs its own web server on port 80. When it saves new credentials it
   // doesn't release that port before our AsyncWebServer tries to bind it later in this same boot,
@@ -352,10 +448,12 @@ void setup()
   updateChecker.CheckOnBoot();
 
   // begin background server for configuration
+  configServer.SetWiFiNetworkStore(wifiStore); // must precede Initialise(), which registers /wifi-forget
   configServer.Initialise();
 
   // initialise aircraft manager
   statusLed.Initialise();
+  buzzer.Initialise(configServer.GetStoredString("sound", "true") == "true");
   aircraftManager.Initialise();
   weatherManager.Initialise();
   timeManager.Initialise();
@@ -367,6 +465,7 @@ void setup()
 void loop()
 {
   statusLed.Update();
+  buzzer.Update(); // like the LED: non-blocking, so the beep never stalls the radar sweep
 
   int32_t touchX = 0, touchY = 0;
   const bool touched = tft.getTouch(&touchX, &touchY);

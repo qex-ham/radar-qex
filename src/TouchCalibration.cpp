@@ -36,8 +36,8 @@ namespace
         tft.setTextColor(fg);
         tft.setTextSize(1);
         tft.setTextDatum(lgfx::textdatum::middle_center);
-        tft.drawString("Calibracao da tela", tft.width() / 2, tft.height() / 2 - 20);
-        tft.drawString("Toque no centro de cada alvo", tft.width() / 2, tft.height() / 2);
+        tft.drawString("Screen calibration", tft.width() / 2, tft.height() / 2 - 20);
+        tft.drawString("Tap the centre of each target", tft.width() / 2, tft.height() / 2);
         tft.setTextDatum(lgfx::textdatum::top_left); // restore default datum for the rest of the UI
 
         // draws a crosshair target in each corner in turn and blocks until all are tapped

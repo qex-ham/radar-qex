@@ -12,6 +12,7 @@
 #include "PlaneIcons.h"
 #include "HelicopterIcons.h"
 #include "StatusLed.h"
+#include "Buzzer.h"
 
 class AircraftManager
 {
@@ -57,11 +58,17 @@ private:
     String lastDrawnEmergencySquawk = "\x01"; // sentinel that never matches a real squawk (or ""), forces the first banner draw/clear
     String lastDrawnDetailContent = "\x01"; // sentinel, forces the first detail-screen draw
 
+    // The first poll after boot reports every aircraft in the sky as "new". Beeping once per plane
+    // there would fire a dozen beeps in a row at startup, which sounds broken rather than
+    // informative - so the opening batch is silent and only genuinely new arrivals beep after it.
+    bool firstBatchSeen = false;
+
     ConfigurationWebServer& configServer;
     OpenSkyAuthTokenHandler& authHandler;
     HttpRequestManager& http;
     LGFX& tft;
     StatusLed& led;
+    Buzzer& buzzer;
 
     // all three run on the fetch task, never on the render thread
     void ServePendingRouteRequest();                   // does nothing unless the detail screen asked for a route
@@ -89,8 +96,8 @@ public:
     static constexpr int DETAIL_BACK_BUTTON_Y = 280;
     static constexpr int DETAIL_BACK_BUTTON_HEIGHT = 30; // generous touch target below the drawn text
 
-    AircraftManager(ConfigurationWebServer& config, OpenSkyAuthTokenHandler& auth, HttpRequestManager& httpManager, LGFX& tftGfx, StatusLed& statusLed)
-        : configServer(config), authHandler(auth), http(httpManager), tft(tftGfx), led(statusLed)
+    AircraftManager(ConfigurationWebServer& config, OpenSkyAuthTokenHandler& auth, HttpRequestManager& httpManager, LGFX& tftGfx, StatusLed& statusLed, Buzzer& speaker)
+        : configServer(config), authHandler(auth), http(httpManager), tft(tftGfx), led(statusLed), buzzer(speaker)
     {
     }
     ~AircraftManager() = default;

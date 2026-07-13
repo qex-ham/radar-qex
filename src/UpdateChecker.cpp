@@ -3,9 +3,13 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
+#include "Language.h"
 #include "NetworkLock.h"
 #include "Theme.h"
 #include "Version.h"
+
+using Lang::Str;
+using Lang::T;
 
 namespace {
     constexpr const char* VERSION_URL = "https://rodrigoux.github.io/radar-qex-install/version.json";
@@ -84,7 +88,9 @@ void UpdateChecker::DrawNoticeScreen(const String& notes)
 
     tft.setTextSize(2);
     tft.setTextColor(lgfx::color888(255, 255, 0));
-    tft.drawCentreString("NOVA VERSAO", centreX, 46);
+    // Translated, even though it's drawn during boot: unlike the calibration and WiFi screens, this
+    // one only ever appears on an already-configured device, so the language is known by now.
+    tft.drawCentreString(T(Str::NewVersion), centreX, 46);
     tft.setTextColor(Theme::Primary(255));
     tft.drawCentreString("v" + latestVersion, centreX, 76);
 
@@ -97,9 +103,9 @@ void UpdateChecker::DrawNoticeScreen(const String& notes)
     }
 
     tft.setTextColor(Theme::Primary(160));
-    tft.drawCentreString("Voce tem a v" + String(FIRMWARE_VERSION), centreX, y);
+    tft.drawCentreString(String(T(Str::YouHave)) + FIRMWARE_VERSION, centreX, y);
     y += 26;
-    tft.drawCentreString("Baixe em:", centreX, y);
+    tft.drawCentreString(T(Str::DownloadAt), centreX, y);
     y += 14;
     tft.setTextColor(lgfx::color888(255, 255, 0));
     tft.drawCentreString(INSTALL_URL, centreX, y); // 37 chars at size 1 = 222px, fits the 240px screen

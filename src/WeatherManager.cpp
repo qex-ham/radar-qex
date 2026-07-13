@@ -1,5 +1,6 @@
 #include "WeatherManager.h"
 #include "NetworkLock.h"
+#include "Language.h"
 #include "Theme.h"
 #include <ArduinoJson.h>
 
@@ -26,13 +27,14 @@ constexpr int BTN_HIT_H = 24;
 
 constexpr unsigned long FEEDBACK_MS = 1500; // how long the "updated"/"failed" state stays on screen
 
-// 8-point compass in the same Portuguese convention as the radar (L=Leste/East, O=Oeste/West)
+// 8-point compass, in whichever language the radar's own cardinal letters are using - the two tables
+// live apart (Language.cpp), so letting them drift would have the radar saying "E" while the wind
+// says "L".
 static const char* CardinalPoint(float degrees)
 {
-    static const char* points[] = { "N", "NE", "L", "SE", "S", "SO", "O", "NO" };
     int index = static_cast<int>(roundf(degrees / 45.0f)) % 8; // 8 wraps back to N
     if (index < 0) index += 8;
-    return points[index];
+    return Lang::WindPoint(index);
 }
 
 void WeatherManager::Initialise()
