@@ -453,7 +453,9 @@ void setup()
 
   // initialise aircraft manager
   statusLed.Initialise();
-  buzzer.Initialise(configServer.GetStoredString("sound", "true") == "true");
+  buzzer.Initialise(configServer.GetStoredString("sound", "true") == "true",
+                    configServer.GetStoredString("volume", "30").toInt(),
+                    configServer.GetStoredString("tone", "2200").toInt());
   aircraftManager.Initialise();
   weatherManager.Initialise();
   timeManager.Initialise();

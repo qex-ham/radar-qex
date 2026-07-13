@@ -261,6 +261,30 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span title="Loudness of the beeps. Not a linear scale - a small drop makes a big difference.">Beep volume:</span>
+                    <input
+                        name="volume"
+                        type="range" min="0" max="100" step="5"
+                        value='%VOLUME%'
+                        oninput='document.getElementById("volval").textContent=this.value+String.fromCharCode(37)'
+                        class="flex-1 accent-green-500">
+                    <span id="volval">%VOLUME%</span>
+                    <script>document.getElementById("volval").textContent+=String.fromCharCode(37)</script>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span title="Pitch of the beeps. Low is a soft knock; high is a smoke-alarm chirp.">Beep tone:</span>
+                    <input
+                        name="tone"
+                        type="range" min="400" max="4000" step="100"
+                        value='%TONE%'
+                        oninput='document.getElementById("toneval").textContent=this.value+" Hz"'
+                        class="flex-1 accent-green-500">
+                    <span id="toneval">%TONE%</span>
+                    <script>document.getElementById("toneval").textContent+=" Hz"</script>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
                     <span>Save configuration to:</span>
                     <label class="flex items-center gap-1">
                         <input type="radio" name="storage-location" value="internal" %STORAGE_INTERNAL% class="accent-green-500">
@@ -432,6 +456,8 @@ void ConfigurationWebServer::Initialise() {
         const String triangleEnabled = GetStoredString("triangle", "true");
         const String cityMapEnabled = GetStoredString("citymap", "true");
         const String soundEnabled = GetStoredString("sound", "true");
+        const String volume = GetStoredString("volume", "30");
+        const String tone = GetStoredString("tone", "2200");
         const String theme = GetStoredString("theme", "green");
         const String language = GetStoredString("language", "en");
         const String orientation = GetStoredString("orientation", "usb");
@@ -465,7 +491,7 @@ void ConfigurationWebServer::Initialise() {
         AsyncWebServerResponse* response = request->beginResponse(
             200, "text/html",
             (const uint8_t*)CONFIG_HTML, sizeof(CONFIG_HTML) - 1,
-            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, soundEnabled, theme, language, orientation, brightness, activeStorage, sdAvailable, wifiNetworksHtml]
+            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, soundEnabled, volume, tone, theme, language, orientation, brightness, activeStorage, sdAvailable, wifiNetworksHtml]
             (const String& var) -> String {
                 if (var == "LATITUDE")       return latitude;
                 if (var == "LONGITUDE")      return longitude;
@@ -487,6 +513,8 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "TRIANGLE")       return triangleEnabled == "true" ? "checked" : "";
                 if (var == "CITYMAP")        return cityMapEnabled == "true" ? "checked" : "";
                 if (var == "SOUND")          return soundEnabled == "true" ? "checked" : "";
+                if (var == "VOLUME")         return volume;
+                if (var == "TONE")           return tone;
                 if (var == "LANG_EN")         return language == "pt" || language == "it" ? "" : "checked"; // English is the default
                 if (var == "LANG_PT")         return language == "pt" ? "checked" : "";
                 if (var == "LANG_IT")         return language == "it" ? "checked" : "";
@@ -569,6 +597,8 @@ void ConfigurationWebServer::Initialise() {
         prefs.putString("infotext", request->hasParam("infotext", true) ? "true" : "false");
         prefs.putString("citymap", request->hasParam("citymap", true) ? "true" : "false");
         prefs.putString("sound", request->hasParam("sound", true) ? "true" : "false");
+        prefs.putString("volume", FieldOrDefault("volume"));
+        prefs.putString("tone", FieldOrDefault("tone"));
         prefs.putString("storage", targetStorage == "sd" ? "sd-pending" : "internal");
         prefs.end();
 
@@ -676,6 +706,8 @@ bool ConfigurationWebServer::FlushNvsConfigToSd()
     doc["triangle"] = prefs.getString("triangle", "true");
     doc["infotext"] = prefs.getString("infotext", "true");
     doc["sound"] = prefs.getString("sound", "true");
+    doc["volume"] = prefs.getString("volume", "30");
+    doc["tone"] = prefs.getString("tone", "2200");
     prefs.end();
 
     File file = SD.open(SD_CONFIG_PATH, FILE_WRITE);
@@ -715,6 +747,8 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     const String infotext      = GetStoredString("infotext", "true");
     const String citymap       = GetStoredString("citymap", "true");
     const String sound         = GetStoredString("sound", "true");
+    const String volume        = GetStoredString("volume", "30");
+    const String tone          = GetStoredString("tone", "2200");
 
     prefs.begin("config", false);
     prefs.putString("latitude", latitude);
@@ -737,6 +771,8 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     prefs.putString("infotext", infotext);
     prefs.putString("citymap", citymap);
     prefs.putString("sound", sound);
+    prefs.putString("volume", volume);
+    prefs.putString("tone", tone);
     prefs.putString("storage", usingSd ? "sd-pending" : "internal");
     prefs.end();
 }

@@ -1,17 +1,21 @@
 #include "Buzzer.h"
 
-void Buzzer::Initialise(bool soundEnabled)
+void Buzzer::Initialise(bool soundEnabled, int volumePercent, int tonePitchHz)
 {
     enabled = soundEnabled;
+    dutyCycle = (constrain(volumePercent, 0, 100) * MAX_DUTY) / 100;
+    toneHz = constrain(tonePitchHz, MIN_TONE_HZ, MAX_TONE_HZ);
 
-    ledcSetup(LEDC_CHANNEL, TONE_HZ, LEDC_RESOLUTION_BITS);
     ledcAttachPin(PIN, LEDC_CHANNEL);
     Silence(); // the amplifier is live from boot; leaving the channel undriven can sit as a hiss
 }
 
 void Buzzer::Tone() const
 {
-    ledcWriteTone(LEDC_CHANNEL, TONE_HZ); // square wave at 50% duty
+    // Order matters. ledcWriteTone() sets the frequency but also forces the duty to 50% - the
+    // loudest a square wave can be - so the volume has to be written straight after it, not before.
+    ledcWriteTone(LEDC_CHANNEL, toneHz);
+    ledcWrite(LEDC_CHANNEL, dutyCycle);
 }
 
 void Buzzer::Silence() const
