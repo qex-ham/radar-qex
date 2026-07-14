@@ -31,6 +31,7 @@ void AircraftManager::Initialise()
 
     const String source = configServer.GetStoredString("data-source");
     if (!source.isEmpty()) dataSource = source;
+    activeSource = dataSource; // we start on the user's choice; failover only moves us off it
 
     const String wSource = configServer.GetStoredString("weather-source");
     if (!wSource.isEmpty()) weatherSource = wSource;
@@ -101,7 +102,7 @@ bool AircraftManager::FetchFromAdsbV2(double snapLat, double snapLon, double sna
     constexpr float MAX_RADIUS_NM = 250.0f;    // API-documented cap on both sources
     const float radiusNm = min((float)(snapRad * NM_PER_DEGREE_LAT), MAX_RADIUS_NM);
 
-    const bool isAirplanesLive = dataSource == "airplaneslive";
+    const bool isAirplanesLive = activeSource == "airplaneslive"; // activeSource, not dataSource: a failover changes which one we actually call
     const String url = isAirplanesLive
         ? "https://api.airplanes.live/v2/point/" + String(snapLat, 6)
               + "/" + String(snapLon, 6)
@@ -256,6 +257,34 @@ void AircraftManager::FetchTaskTrampoline(void* param)
     static_cast<AircraftManager*>(param)->FetchTaskLoop();
 }
 
+// Runs on the fetch task. Three failures in a row is the signal that the server is down rather than
+// that one request got unlucky - at a 10s poll that's half a minute of silence, which is long past
+// the point of blaming a dropped packet.
+void AircraftManager::HandleFetchOutcome(bool success)
+{
+    if (success) {
+        consecutiveFailures = 0;
+        return;
+    }
+
+    consecutiveFailures++;
+
+    // Nothing to fail over to from OpenSky: it's a different API entirely, with its own auth and its
+    // own rate limits, so silently moving a user off it would change the poll interval under them.
+    if (!UsesAdsbV2() || consecutiveFailures < FAILOVER_AFTER_FAILURES) return;
+
+    const String replacement = OtherAdsbV2Source(activeSource);
+    Serial.println("[INFO] " + activeSource + " failed " + String(consecutiveFailures)
+                 + " times in a row; switching to " + replacement + ".");
+
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    activeSource = replacement;
+    xSemaphoreGive(stateMutex);
+
+    consecutiveFailures = 0;
+    failedOverAt = millis();
+}
+
 void AircraftManager::FetchTaskLoop()
 {
     for (;;) {
@@ -265,6 +294,17 @@ void AircraftManager::FetchTaskLoop()
         snapLon = lon;
         snapRad = rad;
         xSemaphoreGive(stateMutex);
+
+        // An outage must not demote the user's choice for good, so periodically give it another go.
+        // If it's still down, it just fails three more times and flips back - self-correcting, and
+        // it costs nothing but a few stale polls once every PRIMARY_RETRY_MS.
+        if (activeSource != dataSource && (millis() - failedOverAt) > PRIMARY_RETRY_MS) {
+            Serial.println("[INFO] Giving " + dataSource + " another try after the failover window.");
+            xSemaphoreTake(stateMutex, portMAX_DELAY);
+            activeSource = dataSource;
+            xSemaphoreGive(stateMutex);
+            consecutiveFailures = 0;
+        }
 
         std::vector<Aircraft> aircraft;
         bool success;
@@ -276,6 +316,8 @@ void AircraftManager::FetchTaskLoop()
                 ? FetchFromAdsbV2(snapLat, snapLon, snapRad, aircraft)
                 : FetchFromOpenSky(snapLat, snapLon, snapRad, aircraft);
         }
+
+        HandleFetchOutcome(success);
 
         if (success) {
             xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -306,7 +348,12 @@ void AircraftManager::Update()
         pendingReady = false;
         hasNewData = true;
     }
+    const bool sourceChanged = (activeSource != lastDrawnSource);
     xSemaphoreGive(stateMutex);
+
+    // the fetch task may have failed over to the other ADS-B source; repaint the label so the screen
+    // never claims to be polling something it isn't. Outside the mutex - DrawSourceLabels takes it.
+    if (sourceChanged) DrawSourceLabels();
 
     if (!hasNewData) return;
 
@@ -525,17 +572,37 @@ void AircraftManager::DrawRadarCircles(LGFX_Sprite& backbuffer) const
 // Flight-data API on the right, weather API on the left, on the strip immediately below the radar.
 // They can't be drawn into the radar sprite any more: at the sprite's bottom edge there was no room
 // left to move down into, so they are chrome now and go straight to the tft.
-void AircraftManager::DrawSourceLabels() const
+void AircraftManager::DrawSourceLabels()
 {
     constexpr int LABEL_PADDING = 2;
 
-    tft.setTextSize(1);
-    tft.setTextColor(Theme::Primary(100));
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    const String source = activeSource;
+    xSemaphoreGive(stateMutex);
 
-    const char* sourceLabel = dataSource == "adsblol" ? "adsb.lol"
-                            : dataSource == "airplaneslive" ? "airplanes.live"
+    lastDrawnSource = source;
+    const bool isFallback = (source != dataSource);
+
+    const char* sourceLabel = source == "adsblol" ? "adsb.lol"
+                            : source == "airplaneslive" ? "airplanes.live"
                             : "OpenSky";
+
+    tft.setTextSize(1);
+
+    // Cleared before redrawing, because a failover swaps a long name for a short one and back
+    // ("airplanes.live" is 84px, "adsb.lol" only 48px) and the leftovers would otherwise stay on
+    // screen. Starts at x=152, NOT at the centre: the emergency squawk sits centred at 108-132 on
+    // this very row, and clearing from the middle would chop it in half.
+    constexpr int LABEL_CLEAR_X = 152;
+    tft.fillRect(LABEL_CLEAR_X, SOURCE_ROW_Y, tft.width() - LABEL_CLEAR_X, 8, lgfx::color888(0, 0, 0));
+
+    // The label always names what is actually being polled. A failover is drawn in yellow instead of
+    // the usual dim green - that colour is the only thing telling the user this isn't the source
+    // they picked, since "airplanes.live" already fills the row right up to the clear region.
+    tft.setTextColor(isFallback ? lgfx::color888(255, 255, 0) : Theme::Primary(100));
     tft.drawRightString(sourceLabel, tft.width() - LABEL_PADDING, SOURCE_ROW_Y);
+
+    tft.setTextColor(Theme::Primary(100));
     tft.drawString(weatherSource == "open-meteo" ? "Open-Meteo" : "OpenWeather", LABEL_PADDING, SOURCE_ROW_Y);
 }
 

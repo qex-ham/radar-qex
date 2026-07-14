@@ -4,7 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Micro Radar QEX - Instalador</title>
-    <script type="module" src="https://unpkg.com/esp-web-tools@10.0.3/dist/web/install-button.js"></script>
+    <!-- Pinned to a version that actually exists. 10.0.3 was never published: unpkg answered 404,
+         the custom element never registered, and the browser rendered every <slot> at once - which
+         looked exactly like "your browser doesn't support Web Serial", in a browser that does. -->
+    <script type="module" src="https://unpkg.com/esp-web-tools@10.3.0/dist/web/install-button.js"></script>
     <style>
         :root { color-scheme: dark; }
         body {
@@ -48,7 +51,7 @@
 <body>
 <main>
     <h1>Micro Radar QEX</h1>
-    <p class="sub">RASTREADOR DE VOOS - ESP32 CYD - v1.15</p>
+    <p class="sub">RASTREADOR DE VOOS - ESP32 CYD - v1.16</p>
 
     <p>
         Grave o firmware direto pelo navegador. Nao precisa instalar VSCode,
@@ -101,12 +104,12 @@
 
     <h2>Nao consegue usar o navegador?</h2>
     <p>
-        Baixe o <a href="micro_radar_qex_v1.15_instalador.zip">instalador offline (Windows)</a>,
+        Baixe o <a href="micro_radar_qex_v1.16_instalador.zip">instalador offline (Windows)</a>,
         extraia e execute <code>gravar.bat</code>.
     </p>
 
     <footer>
-        Micro Radar QEX &middot; firmware v1.15 &middot; ESP32-2432S028R (CYD)
+        Micro Radar QEX &middot; firmware v1.16 &middot; ESP32-2432S028R (CYD)
     </footer>
 </main>
 </body>

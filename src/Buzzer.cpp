@@ -6,6 +6,9 @@ void Buzzer::Initialise(bool soundEnabled, int volumePercent, int tonePitchHz)
     dutyCycle = (constrain(volumePercent, 0, 100) * MAX_DUTY) / 100;
     toneHz = constrain(tonePitchHz, MIN_TONE_HZ, MAX_TONE_HZ);
 
+    // Set the channel up BEFORE attaching or writing to it. Skipping this leaves its resolution at
+    // zero, which makes ledcWrite(0) mean "full on" rather than "off" - see the note in the header.
+    ledcSetup(LEDC_CHANNEL, toneHz, LEDC_RESOLUTION_BITS);
     ledcAttachPin(PIN, LEDC_CHANNEL);
     Silence(); // the amplifier is live from boot; leaving the channel undriven can sit as a hiss
 }

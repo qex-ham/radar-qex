@@ -27,7 +27,12 @@ private:
     // duty to 0x1FF - a perfect 50% square wave, which is as loud as this can physically get, and
     // through the CYD's amplifier that is piercing. So we set the frequency with it and then
     // override the duty ourselves: narrower pulses carry less energy, so the beep gets quieter.
-    static constexpr int MAX_DUTY = 511; // 50% of the 10-bit period ledcWriteTone() leaves behind
+    // 10 bits, because that is the resolution ledcWriteTone() forces on the channel anyway. The
+    // channel MUST be set up with a real resolution before anything is written to it: with the
+    // resolution left at zero, ledcWrite()'s "LEDC FULL ON" guard reads a duty of 0 as "all bits
+    // set" and turns the pin fully ON - so asking for silence produced a continuous tone.
+    static constexpr int LEDC_RESOLUTION_BITS = 10;
+    static constexpr int MAX_DUTY = 511; // 50% of the 10-bit period: the loudest a square wave gets
 
     static constexpr unsigned long BEEP_MS = 60; // short and dry, not a chirp
     static constexpr unsigned long GAP_MS = 90;  // silence between the beeps of one sequence

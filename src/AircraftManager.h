@@ -24,7 +24,24 @@ private:
 
     bool displayInfoText = true;
     bool displayTriangles = true;
-    String dataSource = "opensky"; // "opensky", "adsblol" or "airplaneslive", read once at Initialise()
+    String dataSource = "opensky"; // "opensky", "adsblol" or "airplaneslive": the user's CHOICE, read once at Initialise()
+
+    // Automatic failover. adsb.lol and airplanes.live serve the same payload, so when one stops
+    // answering the other can take over without the parser or the UI noticing. What's polled right
+    // now is activeSource, which differs from dataSource only while a failover is in effect - the
+    // user's choice is never overwritten, and the fallback is never made permanent: after
+    // PRIMARY_RETRY_MS the chosen source gets another go, and if it's still down it simply fails
+    // three times again and flips back.
+    static constexpr int FAILOVER_AFTER_FAILURES = 3;
+    static constexpr unsigned long PRIMARY_RETRY_MS = 15UL * 60UL * 1000UL;
+
+    String activeSource;             // guarded by stateMutex: written on the fetch task, read by the render thread for the label
+    int consecutiveFailures = 0;     // fetch task only
+    unsigned long failedOverAt = 0;  // fetch task only; millis() of the switch away from dataSource
+    String lastDrawnSource;          // render thread only, so the on-screen label repaints when the source changes
+
+    static String OtherAdsbV2Source(const String& source) { return source == "adsblol" ? "airplaneslive" : "adsblol"; }
+    void HandleFetchOutcome(bool success); // fetch task: counts failures and switches source
     String weatherSource = "openweathermap"; // "openweathermap" or "open-meteo", shown as a radar label so the user knows which weather API is active
 
     unsigned long fetchInterval = 0;
@@ -115,7 +132,7 @@ public:
     // ADS-B + weather source names, on the strip just below the radar. Static chrome drawn straight
     // to the tft (they no longer fit inside the radar sprite), so the caller redraws them whenever
     // it repaints the chrome. Shares its row with the emergency banner, which clears only the middle.
-    void DrawSourceLabels() const;
+    void DrawSourceLabels();
 
     void DrawEmergencyBanner(); // drawn directly to tft (static chrome area), independent of the backbuffer's per-frame redraw
     void ForceRedrawEmergencyBanner(); // call after anything else has overwritten the tft, so the banner reappears even if unchanged

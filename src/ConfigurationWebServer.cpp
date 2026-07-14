@@ -351,10 +351,26 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                 // may never arrive - disable the button and show a message immediately instead
                 // of waiting on it (which is what made the button look unresponsive).
                 const btn = document.getElementById('save-btn');
+                const resultEl = document.getElementById('result');
                 btn.disabled = true;
                 btn.value = 'Saving...';
-                document.getElementById('result').textContent = 'Saved - device is restarting...';
                 fetch(this.action, { method: 'POST', body: new FormData(this) }).catch(() => {});
+
+                // Reload once the device is back up, so the page shows what was actually stored
+                // rather than what was typed. The countdown is the point: a silent 10-second wait
+                // on a page that has stopped responding looks like a crash.
+                let secondsLeft = 10;
+                const tick = function() {
+                    resultEl.textContent = 'Saved - device is restarting. Reloading in '
+                                         + secondsLeft + 's...';
+                    if (secondsLeft-- <= 0) {
+                        resultEl.textContent = 'Reloading...';
+                        location.reload();
+                        return;
+                    }
+                    setTimeout(tick, 1000);
+                };
+                tick();
             });
 
             document.getElementById('wifi-reset-btn').addEventListener('click', function() {
