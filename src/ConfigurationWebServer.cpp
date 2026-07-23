@@ -237,14 +237,18 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
-                    <span>Screen footer position:</span>
+                    <span>Screen orientation:</span>
                     <label class="flex items-center gap-1">
                         <input type="radio" name="orientation" value="usb" %ORIENT_USB% class="accent-green-500">
-                        <span>Same side as USB</span>
+                        <span>Portrait (footer by USB)</span>
                     </label>
                     <label class="flex items-center gap-1">
                         <input type="radio" name="orientation" value="opposite" %ORIENT_OPPOSITE% class="accent-green-500">
-                        <span>Opposite to USB</span>
+                        <span>Portrait (footer opposite USB)</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="orientation" value="landscape" %ORIENT_LANDSCAPE% class="accent-green-500">
+                        <span>Landscape</span>
                     </label>
                 </div>
 
@@ -536,8 +540,9 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "LANG_IT")         return language == "it" ? "checked" : "";
                 if (var == "THEME_GREEN")     return theme == "red" ? "" : "checked"; // green is the default
                 if (var == "THEME_RED")       return theme == "red" ? "checked" : "";
-                if (var == "ORIENT_USB")      return orientation == "opposite" ? "" : "checked"; // USB side is the default
+                if (var == "ORIENT_USB")      return orientation == "usb" ? "checked" : ""; // portrait, USB side is the default
                 if (var == "ORIENT_OPPOSITE") return orientation == "opposite" ? "checked" : "";
+                if (var == "ORIENT_LANDSCAPE") return orientation == "landscape" ? "checked" : "";
                 if (var == "BRIGHTNESS")      return brightness;
                 if (var == "STORAGE_INTERNAL") return activeStorage == "internal" ? "checked" : "";
                 if (var == "STORAGE_SD")       return activeStorage == "sd" ? "checked" : "";

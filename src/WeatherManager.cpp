@@ -2,6 +2,7 @@
 #include "NetworkLock.h"
 #include "Language.h"
 #include "Theme.h"
+#include "ScreenLayout.h"
 #include <ArduinoJson.h>
 
 constexpr int FOOTER_Y_OFFSET = 14; // px above the bottom edge, matches the footer text baseline in main.cpp
@@ -24,6 +25,14 @@ constexpr int BTN_HIT_X = 26;
 constexpr int BTN_HIT_Y = 288;
 constexpr int BTN_HIT_W = 30;
 constexpr int BTN_HIT_H = 24;
+
+// Landscape: the refresh button sits at the right end of the temperature row, in the chrome column.
+constexpr int LAND_BTN_X = ScreenLayout::Land::COL_R - BTN_SIZE;      // 306
+constexpr int LAND_BTN_Y = ScreenLayout::Land::WEATHER_TEMP_Y - 2;    // lifted 2px like the portrait one
+constexpr int LAND_BTN_HIT_X = LAND_BTN_X - 4;
+constexpr int LAND_BTN_HIT_Y = LAND_BTN_Y - 4;
+constexpr int LAND_BTN_HIT_W = 22;
+constexpr int LAND_BTN_HIT_H = 24;
 
 constexpr unsigned long FEEDBACK_MS = 1500; // how long the "updated"/"failed" state stays on screen
 
@@ -150,6 +159,10 @@ void WeatherManager::ForceRefresh()
 
 bool WeatherManager::IsRefreshButtonPressed(int screenX, int screenY) const
 {
+    if (ScreenLayout::IsLandscape(tft)) {
+        return screenX >= LAND_BTN_HIT_X && screenX <= LAND_BTN_HIT_X + LAND_BTN_HIT_W
+            && screenY >= LAND_BTN_HIT_Y && screenY <= LAND_BTN_HIT_Y + LAND_BTN_HIT_H;
+    }
     return screenX >= BTN_HIT_X && screenX <= BTN_HIT_X + BTN_HIT_W
         && screenY >= BTN_HIT_Y && screenY <= BTN_HIT_Y + BTN_HIT_H;
 }
@@ -158,8 +171,11 @@ bool WeatherManager::IsRefreshButtonPressed(int screenX, int screenY) const
 // whole status indicator - there is no room down here for a word.
 void WeatherManager::DrawRefreshButton()
 {
-    const int cx = BTN_X + BTN_SIZE / 2;
-    const int cy = BTN_Y + BTN_SIZE / 2;
+    const bool landscape = ScreenLayout::IsLandscape(tft);
+    const int btnX = landscape ? LAND_BTN_X : BTN_X;
+    const int btnY = landscape ? LAND_BTN_Y : BTN_Y;
+    const int cx = btnX + BTN_SIZE / 2;
+    const int cy = btnY + BTN_SIZE / 2;
 
     uint32_t colour;
     switch (refreshState) {
@@ -169,7 +185,7 @@ void WeatherManager::DrawRefreshButton()
         default:                     colour = Theme::Primary(120);         break; // dim: idle, same weight as the readings
     }
 
-    tft.fillRect(BTN_X, BTN_Y, BTN_SIZE, BTN_SIZE, lgfx::color888(0, 0, 0));
+    tft.fillRect(btnX, btnY, BTN_SIZE, BTN_SIZE, lgfx::color888(0, 0, 0));
     tft.drawArc(cx, cy, 3, 4, 40, 320, colour);
     tft.fillTriangle(cx + 5, cy - 1, cx + 1, cy - 1, cx + 3, cy - 4, colour);
 }
@@ -179,24 +195,36 @@ void WeatherManager::Draw()
     if (!dirty) return;
     dirty = false;
 
-    const int footerY = tft.height() - FOOTER_Y_OFFSET; // lower line (wind)
-    const int upperY = footerY - UPPER_LINE_OFFSET;      // upper line (temperature)
-
     tft.setTextSize(1);
     tft.setTextColor(Theme::Primary(120));
 
+    const String tempText = String((int)roundf(temperatureC)) + "C";
+    const String windDir = windAsCardinal
+        ? String(CardinalPoint(windDirectionDeg))
+        : String((int)roundf(windDirectionDeg)) + "deg";
+    const String windText = windDir + " " + String((int)roundf(windSpeedKmh)) + "km/h";
+
+    if (ScreenLayout::IsLandscape(tft)) {
+        using namespace ScreenLayout::Land;
+        // temperature then wind, centred on their own rows in the chrome column
+        tft.fillRect(COL_X, WEATHER_TEMP_Y - 2, COL_W, CORNER_REGION_HEIGHT, lgfx::color888(0, 0, 0));
+        tft.drawCentreString(tempText, COL_CX, WEATHER_TEMP_Y);
+        tft.fillRect(COL_X, WEATHER_WIND_Y - 2, COL_W, CORNER_REGION_HEIGHT, lgfx::color888(0, 0, 0));
+        tft.drawCentreString(windText, COL_CX, WEATHER_WIND_Y);
+        DrawRefreshButton(); // last: the fillRects above overlap the button's row
+        return;
+    }
+
+    const int footerY = tft.height() - FOOTER_Y_OFFSET; // lower line (wind)
+    const int upperY = footerY - UPPER_LINE_OFFSET;      // upper line (temperature)
+
     // temperature, left column / upper line (moved here from bottom-right, into the old time spot)
     tft.fillRect(0, upperY - 2, CORNER_REGION_WIDTH, CORNER_REGION_HEIGHT, lgfx::color888(0, 0, 0));
-    const String tempText = String((int)roundf(temperatureC)) + "C";
     tft.drawString(tempText, CORNER_PADDING, upperY);
 
     // wind speed + direction, left column / lower line (unchanged). Direction shown as degrees or
     // as a cardinal point per the "wind-format" config.
     tft.fillRect(0, footerY - 2, CORNER_REGION_WIDTH, CORNER_REGION_HEIGHT, lgfx::color888(0, 0, 0));
-    const String windDir = windAsCardinal
-        ? String(CardinalPoint(windDirectionDeg))
-        : String((int)roundf(windDirectionDeg)) + "deg";
-    const String windText = windDir + " " + String((int)roundf(windSpeedKmh)) + "km/h";
     tft.drawString(windText, CORNER_PADDING, footerY);
 
     // last: both fillRects above overlap the button's row, so drawing it any earlier would erase it

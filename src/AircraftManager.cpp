@@ -439,6 +439,19 @@ void AircraftManager::DrawEmergencyBanner()
 
     constexpr int BANNER_HEIGHT = 10;
 
+    if (ScreenLayout::IsLandscape(tft)) {
+        using namespace ScreenLayout::Land;
+        // Landscape gives the squawk its own row in the chrome column, clear of the source labels,
+        // so it can clear the whole column width.
+        tft.fillRect(COL_X, SQUAWK_Y, COL_W, BANNER_HEIGHT, lgfx::color888(0, 0, 0));
+        if (!activeSquawk.isEmpty()) {
+            tft.setTextSize(1);
+            tft.setTextColor(lgfx::color888(255, 0, 0));
+            tft.drawCentreString(activeSquawk, COL_CX, SQUAWK_Y);
+        }
+        return;
+    }
+
     // The banner shares this row with the source labels, so it must NOT clear the full width - that
     // would erase them every time the squawk changes. It only ever draws a centred 4-digit squawk
     // (x 108..132), so clearing just the middle is enough. The bounds below stay well clear of the
@@ -588,6 +601,21 @@ void AircraftManager::DrawSourceLabels()
                             : "OpenSky";
 
     tft.setTextSize(1);
+    const char* weatherLabel = weatherSource == "open-meteo" ? "Open-Meteo" : "OpenWeather";
+
+    if (ScreenLayout::IsLandscape(tft)) {
+        using namespace ScreenLayout::Land;
+        // Landscape stacks the two labels on their own rows in the chrome column, so each can clear
+        // its whole row without touching the other (or the emergency squawk, which has its own row).
+        tft.fillRect(COL_X, SOURCE_ADSB_Y, COL_W, 8, lgfx::color888(0, 0, 0));
+        tft.setTextColor(isFallback ? lgfx::color888(255, 255, 0) : Theme::Primary(100));
+        tft.drawCentreString(sourceLabel, COL_CX, SOURCE_ADSB_Y);
+
+        tft.fillRect(COL_X, SOURCE_WX_Y, COL_W, 8, lgfx::color888(0, 0, 0));
+        tft.setTextColor(Theme::Primary(100));
+        tft.drawCentreString(weatherLabel, COL_CX, SOURCE_WX_Y);
+        return;
+    }
 
     // Cleared before redrawing, because a failover swaps a long name for a short one and back
     // ("airplanes.live" is 84px, "adsb.lol" only 48px) and the leftovers would otherwise stay on
@@ -603,7 +631,7 @@ void AircraftManager::DrawSourceLabels()
     tft.drawRightString(sourceLabel, tft.width() - LABEL_PADDING, SOURCE_ROW_Y);
 
     tft.setTextColor(Theme::Primary(100));
-    tft.drawString(weatherSource == "open-meteo" ? "Open-Meteo" : "OpenWeather", LABEL_PADDING, SOURCE_ROW_Y);
+    tft.drawString(weatherLabel, LABEL_PADDING, SOURCE_ROW_Y);
 }
 
 // breadcrumb trail: older samples fade dimmer, newest segment (to the live position) brightest
@@ -694,7 +722,7 @@ void AircraftManager::DrawAircraftDetailScreen(const Aircraft& aircraft, const A
 
     tft.setTextSize(2);
     tft.setTextColor(Theme::Primary(255));
-    tft.drawCentreString(T(Str::Back), tft.width() / 2, DETAIL_BACK_BUTTON_Y);
+    tft.drawCentreString(T(Str::Back), tft.width() / 2, BackButtonY());
 }
 
 void AircraftManager::DrawAircraftLostScreen(const String& icao24) const
@@ -710,7 +738,7 @@ void AircraftManager::DrawAircraftLostScreen(const String& icao24) const
 
     tft.setTextSize(2);
     tft.setTextColor(Theme::Primary(255));
-    tft.drawCentreString(T(Str::Back), tft.width() / 2, DETAIL_BACK_BUTTON_Y);
+    tft.drawCentreString(T(Str::Back), tft.width() / 2, BackButtonY());
 }
 
 // live detail view: called every frame while the overlay is open; only actually redraws
@@ -762,7 +790,7 @@ void AircraftManager::ShowAircraftDetail(const String& icao24)
 
 bool AircraftManager::IsBackButtonPressed(int screenY) const
 {
-    return screenY >= DETAIL_BACK_BUTTON_Y && screenY <= DETAIL_BACK_BUTTON_Y + DETAIL_BACK_BUTTON_HEIGHT;
+    return screenY >= BackButtonY() && screenY <= BackButtonY() + DETAIL_BACK_BUTTON_HEIGHT;
 }
 
 void AircraftManager::DrawAircraftInfo(LGFX_Sprite& backbuffer, int x, int y, const TrackedAircraft& tracked) const

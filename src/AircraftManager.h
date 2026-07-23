@@ -9,6 +9,7 @@
 #include "ConfigurationWebServer.h"
 #include "OpenSkyAuthTokenHandler.h"
 #include "LGFX.h"
+#include "ScreenLayout.h"
 #include "PlaneIcons.h"
 #include "HelicopterIcons.h"
 #include "StatusLed.h"
@@ -108,6 +109,11 @@ private:
     uint32_t AircraftColor(const TrackedAircraft& tracked) const;
     void DrawAircraftDetailScreen(const Aircraft& aircraft, const AircraftRoute& route) const;
     void DrawAircraftLostScreen(const String& icao24) const;
+
+    // The aircraft-detail overlay is full-screen, so the Back button hangs off the bottom edge: at
+    // 280 in the 320-tall portrait frame, or lifted to clear the 240-tall landscape frame. Used by
+    // both the draw calls and IsBackButtonPressed() so they always agree.
+    int BackButtonY() const { return ScreenLayout::IsLandscape(tft) ? tft.height() - 24 : DETAIL_BACK_BUTTON_Y; }
 
 public:
     static constexpr int DETAIL_BACK_BUTTON_Y = 280;
