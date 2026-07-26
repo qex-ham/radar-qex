@@ -2,10 +2,9 @@
 #include "DrawHelpers.h"
 #include "NetworkLock.h"
 #include "Theme.h"
+#include "ScreenLayout.h"
 #include <SD.h>
 #include <LittleFS.h>
-
-constexpr int SCREEN_SIZE = 240;
 
 // One file per coordinate, so that going back to somewhere you have used before finds its outline
 // already on the card instead of downloading it again. Older firmware kept a single map at
@@ -332,9 +331,9 @@ void CityMapManager::DrawRing(LGFX_Sprite& backbuffer, JsonArrayConst ring,
     if (max(maxLat - minLat, maxLon - minLon) < minimumSpan)
         return;
 
-    auto prev = ProjectCoordinateToScreen(ring[0][0].as<double>(), ring[0][1].as<double>(), centreLat, centreLon, radius, SCREEN_SIZE);
+    auto prev = ProjectCoordinateToScreen(ring[0][0].as<double>(), ring[0][1].as<double>(), centreLat, centreLon, radius, ScreenLayout::Radar);
     for (size_t i = 1; i < ring.size(); i++) {
-        const auto next = ProjectCoordinateToScreen(ring[i][0].as<double>(), ring[i][1].as<double>(), centreLat, centreLon, radius, SCREEN_SIZE);
+        const auto next = ProjectCoordinateToScreen(ring[i][0].as<double>(), ring[i][1].as<double>(), centreLat, centreLon, radius, ScreenLayout::Radar);
         backbuffer.drawLine(prev.first, prev.second, next.first, next.second, Theme::Primary(110));
         prev = next;
     }
@@ -349,9 +348,9 @@ void CityMapManager::Draw(LGFX_Sprite& backbuffer) const
     const double centreLon = aircraftManager.GetCentreLon();
     const double radius = aircraftManager.GetRadius();
 
-    // The sprite is SCREEN_SIZE px across and spans 2*radius degrees, so one pixel is
-    // radius/(SCREEN_SIZE/2) degrees. Anything under a couple of pixels isn't an outline any more.
-    const double minimumSpan = 2.0 * radius / (SCREEN_SIZE / 2.0);
+    // The sprite is ScreenLayout::Radar px across and spans 2*radius degrees, so one pixel is
+    // radius/(Radar/2) degrees. Anything under a couple of pixels isn't an outline any more.
+    const double minimumSpan = 2.0 * radius / (ScreenLayout::Radar / 2.0);
 
     JsonArrayConst rings = mapCache["rings"];
     if (!rings.isNull()) {

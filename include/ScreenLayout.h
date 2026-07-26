@@ -2,45 +2,82 @@
 
 #include "LGFX.h"
 
-// Single source of truth for where the chrome (everything that isn't the 240x240 radar sprite) sits.
+// Single source of truth for the radar square's geometry and for where the chrome (everything that
+// isn't that square) sits. Every value is filled in by Initialise() from the panel's live size, so
+// the same code lays out both boards.
 //
-// Portrait (240x320): the radar square is full-width at the top (below a 34px header strip) and the
-// chrome lives in the header strip and the ~46px footer strip below the square.
+// Portrait: the radar square is full-width, below a header strip and above a footer strip, and is
+// centred in whatever vertical space those two leave over.
+//   2.8" (240x320): 34px header + 240px square + 46px footer = 320. Exactly fills the screen.
+//   3.5" (320x480): 34px header + 320px square + 46px footer = 400, so the square is nudged down by
+//                   the leftover 40px and sits centred between the strips.
 //
-// Landscape (320x240): the square is exactly as tall as the screen, so there is no header/footer
-// strip. The square is pushed flush to the left edge and ALL chrome is stacked into an 80px column
-// on the right (x 240..320). Every landscape coordinate below is anchored to that column.
+// Landscape: the square is exactly as tall as the screen and flush to the top-left, and ALL chrome
+// is stacked into the column to its right.
+//   2.8" (320x240): 240px square + an 80px column.
+//   3.5" (480x320): 320px square + a 160px column.
+//
+// The vertical anchors inside that column are scaled from the 240px-tall column they were tuned
+// for, so a taller column spreads them out rather than leaving everything bunched at the top.
+//
+// These are inline variables rather than functions purely so that the call sites - which read them
+// as plain names, often through `using namespace ScreenLayout::Land` - did not all have to change
+// when they stopped being compile-time constants.
 namespace ScreenLayout
 {
+    // Height of the strips reserved above and below the radar square in portrait. The footer strip
+    // holds three rows (source labels, temperature/time, wind/date/footer text) and the header
+    // holds the title block.
+    constexpr int PORTRAIT_HEADER_H = 34;
+    constexpr int PORTRAIT_FOOTER_H = 46;
+
+    // The frame the portrait modals (DIALOG_*/DS_* in main.cpp) were laid out against. On a bigger
+    // panel they keep that size and are shifted by half the extra pixels instead of being restyled.
+    constexpr int MODAL_BASE_W = 240;
+    constexpr int MODAL_BASE_H = 320;
+
+    inline bool Landscape = false;
+    inline int Radar = 240;      // edge of the radar square, in px
+    inline int RadarHalf = 120;  // Radar / 2
+    inline int RadarX = 0;       // where the sprite is pushed
+    inline int RadarY = 34;
+    inline int PortraitOffX = 0; // portrait modal shift; 0 on the 2.8"
+    inline int PortraitOffY = 0;
+
+    // Call once in setup(), after tft.init()/setRotation() and before anything is drawn or the
+    // radar sprite is created.
+    void Initialise(LGFX& tft);
+
     inline bool IsLandscape(LGFX& tft) { return tft.width() > tft.height(); }
 
-    // The 80px right-hand chrome column used in landscape, with vertical anchors laid out top -> bottom.
-    // Kept here (not scattered across files) so the elements that share the column - drawn by main.cpp,
+    // The chrome column used in landscape, with vertical anchors laid out top -> bottom. Kept here
+    // (not scattered across files) so the elements that share the column - drawn by main.cpp,
     // AircraftManager, WeatherManager and TimeManager at different times - never overlap each other.
     namespace Land
     {
-        constexpr int COL_X  = 240; // left edge of the column (== radar square width, so it abuts the square)
-        constexpr int COL_W  = 80;
-        constexpr int COL_CX = 280; // column centre, for centred text/buttons
-        constexpr int COL_L  = 242; // left text anchor (2px pad inside the column)
-        constexpr int COL_R  = 318; // right text anchor (2px pad from the screen edge)
+        inline int COL_X = 240;  // left edge of the column (== radar square width, so it abuts the square)
+        inline int COL_W = 80;
+        inline int COL_CX = 280; // column centre, for centred text/buttons
+        inline int COL_L = 242;  // left text anchor (2px pad inside the column)
+        inline int COL_R = 318;  // right text anchor (2px pad from the screen edge)
 
-        constexpr int WIFI_Y        = 4;   // wifi button (left) + zoom buttons (right) share this top row
-        constexpr int TITLE_Y       = 34;  // "Flight" / "Tracker" stacked on two lines, 12px apart
-        constexpr int TITLE_LINE_H  = 12;
-        constexpr int VERSION_Y     = 60;
-        constexpr int UPDATE_Y      = 72;  // "! v.." newer-firmware badge (only drawn when an update exists)
-        constexpr int IP_Y          = 88;
-        constexpr int CITY_Y        = 98;
-        constexpr int QEX_Y         = 116; // QEX button frame top
-        constexpr int QEX_H         = 18;
-        constexpr int SQUAWK_Y      = 138; // emergency squawk banner (own row here, unlike portrait)
-        constexpr int SOURCE_ADSB_Y = 150; // ADS-B source name
-        constexpr int SOURCE_WX_Y   = 160; // weather source name
-        constexpr int WEATHER_TEMP_Y = 180;
-        constexpr int WEATHER_WIND_Y = 190;
-        constexpr int CLOCK_TIME_Y   = 208;
-        constexpr int CLOCK_DATE_Y   = 218;
-        constexpr int FOOTER_Y       = 230;
+        constexpr int TITLE_LINE_H = 12;
+        constexpr int QEX_H = 18;
+
+        inline int WIFI_Y = 4;         // wifi button (left) + zoom buttons (right) share this top row
+        inline int TITLE_Y = 34;       // "Flight" / "Tracker" stacked on two lines, TITLE_LINE_H apart
+        inline int VERSION_Y = 60;
+        inline int UPDATE_Y = 72;      // "! v.." newer-firmware badge (only drawn when an update exists)
+        inline int IP_Y = 88;
+        inline int CITY_Y = 98;
+        inline int QEX_Y = 116;        // QEX button frame top
+        inline int SQUAWK_Y = 138;     // emergency squawk banner (own row here, unlike portrait)
+        inline int SOURCE_ADSB_Y = 150;
+        inline int SOURCE_WX_Y = 160;
+        inline int WEATHER_TEMP_Y = 180;
+        inline int WEATHER_WIND_Y = 190;
+        inline int CLOCK_TIME_Y = 208;
+        inline int CLOCK_DATE_Y = 218;
+        inline int FOOTER_Y = 230;
     }
 }

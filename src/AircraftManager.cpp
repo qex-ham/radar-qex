@@ -3,16 +3,17 @@
 #include "NetworkLock.h"
 #include "Language.h"
 #include "Theme.h"
+#include "ScreenLayout.h"
 
 using Lang::Str;
 using Lang::T;
 
-constexpr int SCREEN_SIZE = 240;
-constexpr int SCREEN_SIZE_DIV_2 = (SCREEN_SIZE / 2);
-
-// The 10px strip immediately below the radar sprite - matches yOffset(34) + SCREEN_SIZE(240) in
-// main.cpp. Shared by the source labels (at the two ends) and the emergency squawk banner (centred).
-constexpr int SOURCE_ROW_Y = 274;
+// The 10px strip immediately below the radar sprite, shared by the source labels (at the two ends)
+// and the emergency squawk banner (centred). Measured up from the bottom edge rather than down from
+// the sprite, because it belongs to the footer strip: 320 - 46 = 274 on the 2.8", where it has
+// always sat.
+constexpr int SOURCE_ROW_ABOVE_BOTTOM = ScreenLayout::PORTRAIT_FOOTER_H;
+static int SourceRowY(LGFX& tft) { return tft.height() - SOURCE_ROW_ABOVE_BOTTOM; }
 
 #include <ArduinoJson.h>
 
@@ -453,17 +454,18 @@ void AircraftManager::DrawEmergencyBanner()
     }
 
     // The banner shares this row with the source labels, so it must NOT clear the full width - that
-    // would erase them every time the squawk changes. It only ever draws a centred 4-digit squawk
-    // (x 108..132), so clearing just the middle is enough. The bounds below stay well clear of the
-    // labels, which end at x=68 on the left and start at x=154 on the right.
-    constexpr int BANNER_CLEAR_X = 74;
+    // would erase them every time the squawk changes. It only ever draws a centred 4-digit squawk,
+    // so clearing a band around the centre is enough, and that band stays clear of the labels at
+    // either end on both panels. On the 2.8" this is x 74..150, exactly where it has always been.
     constexpr int BANNER_CLEAR_W = 76;
+    const int bannerClearX = tft.width() / 2 - 46;
+    const int rowY = SourceRowY(tft);
 
-    tft.fillRect(BANNER_CLEAR_X, SOURCE_ROW_Y, BANNER_CLEAR_W, BANNER_HEIGHT, lgfx::color888(0, 0, 0));
+    tft.fillRect(bannerClearX, rowY, BANNER_CLEAR_W, BANNER_HEIGHT, lgfx::color888(0, 0, 0));
     if (!activeSquawk.isEmpty()) {
         tft.setTextSize(1);
         tft.setTextColor(lgfx::color888(255, 0, 0));
-        tft.drawCentreString(activeSquawk, tft.width() / 2, SOURCE_ROW_Y);
+        tft.drawCentreString(activeSquawk, tft.width() / 2, rowY);
     }
 }
 
@@ -535,8 +537,8 @@ uint32_t AircraftManager::AircraftColor(const TrackedAircraft& tracked) const
 
 void AircraftManager::DrawRadarCircles(LGFX_Sprite& backbuffer) const
 {
-    constexpr int CENTRE = SCREEN_SIZE_DIV_2 - 1;
-    constexpr int OUTER = SCREEN_SIZE_DIV_2 - 1;
+    const int CENTRE = ScreenLayout::RadarHalf - 1;
+    const int OUTER = ScreenLayout::RadarHalf - 1;
     constexpr int RING_THICKNESS = 1; // px, increase for thicker range rings
 
     auto drawRing = [&](int radius, uint32_t color) {
@@ -564,8 +566,8 @@ void AircraftManager::DrawRadarCircles(LGFX_Sprite& backbuffer) const
     backbuffer.drawString(String((innerRadius / (float)OUTER) * rad * KM_PER_DEGREE, 1) + "km", kmLabelX, CENTRE - innerRadius);
 
     // N-S and O-L crosshair through the centre
-    backbuffer.drawLine(CENTRE, 0, CENTRE, SCREEN_SIZE - 1, Theme::Primary(96));
-    backbuffer.drawLine(0, CENTRE, SCREEN_SIZE - 1, CENTRE, Theme::Primary(96));
+    backbuffer.drawLine(CENTRE, 0, CENTRE, ScreenLayout::Radar - 1, Theme::Primary(96));
+    backbuffer.drawLine(0, CENTRE, ScreenLayout::Radar - 1, CENTRE, Theme::Primary(96));
 
     // cardinal direction labels: enlarged and in QEX yellow. N at top matches the north-up
     // projection in ProjectCoordinateToScreen
@@ -574,9 +576,9 @@ void AircraftManager::DrawRadarCircles(LGFX_Sprite& backbuffer) const
     backbuffer.setTextColor(lgfx::color888(255, 255, 0)); // QEX yellow
     const int cardinalLineHeight = backbuffer.fontHeight();
     backbuffer.drawCentreString(T(Str::CardinalNorth), CENTRE, LABEL_PADDING);
-    backbuffer.drawCentreString(T(Str::CardinalSouth), CENTRE, SCREEN_SIZE - LABEL_PADDING - cardinalLineHeight);
+    backbuffer.drawCentreString(T(Str::CardinalSouth), CENTRE, ScreenLayout::Radar - LABEL_PADDING - cardinalLineHeight);
     backbuffer.drawString(T(Str::CardinalWest), LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
-    backbuffer.drawRightString(T(Str::CardinalEast), SCREEN_SIZE - LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
+    backbuffer.drawRightString(T(Str::CardinalEast), ScreenLayout::Radar - LABEL_PADDING, CENTRE - cardinalLineHeight / 2);
 
     // the source labels used to sit here, in the sprite's bottom corners. They now live one line
     // lower, on the strip below the radar - see DrawSourceLabels().
@@ -619,19 +621,20 @@ void AircraftManager::DrawSourceLabels()
 
     // Cleared before redrawing, because a failover swaps a long name for a short one and back
     // ("airplanes.live" is 84px, "adsb.lol" only 48px) and the leftovers would otherwise stay on
-    // screen. Starts at x=152, NOT at the centre: the emergency squawk sits centred at 108-132 on
-    // this very row, and clearing from the middle would chop it in half.
-    constexpr int LABEL_CLEAR_X = 152;
-    tft.fillRect(LABEL_CLEAR_X, SOURCE_ROW_Y, tft.width() - LABEL_CLEAR_X, 8, lgfx::color888(0, 0, 0));
+    // screen. Starts right of centre, NOT at it: the emergency squawk sits centred on this very
+    // row, and clearing from the middle would chop it in half. 152 on the 2.8", as before.
+    const int labelClearX = tft.width() / 2 + 32;
+    const int rowY = SourceRowY(tft);
+    tft.fillRect(labelClearX, rowY, tft.width() - labelClearX, 8, lgfx::color888(0, 0, 0));
 
     // The label always names what is actually being polled. A failover is drawn in yellow instead of
     // the usual dim green - that colour is the only thing telling the user this isn't the source
     // they picked, since "airplanes.live" already fills the row right up to the clear region.
     tft.setTextColor(isFallback ? lgfx::color888(255, 255, 0) : Theme::Primary(100));
-    tft.drawRightString(sourceLabel, tft.width() - LABEL_PADDING, SOURCE_ROW_Y);
+    tft.drawRightString(sourceLabel, tft.width() - LABEL_PADDING, rowY);
 
     tft.setTextColor(Theme::Primary(100));
-    tft.drawString(weatherLabel, LABEL_PADDING, SOURCE_ROW_Y);
+    tft.drawString(weatherLabel, LABEL_PADDING, rowY);
 }
 
 // breadcrumb trail: older samples fade dimmer, newest segment (to the live position) brightest
@@ -659,7 +662,7 @@ void AircraftManager::DrawAircraftTrail(LGFX_Sprite& backbuffer, const TrackedAi
 
 std::pair<int, int> AircraftManager::ProjectCoordinateToScreen(float predLat, float predLon) const
 {
-    return ::ProjectCoordinateToScreen(predLat, predLon, lat, lon, rad, SCREEN_SIZE);
+    return ::ProjectCoordinateToScreen(predLat, predLon, lat, lon, rad, ScreenLayout::Radar);
 }
 
 const Aircraft* AircraftManager::FindAircraftAtPoint(int localX, int localY) const

@@ -50,9 +50,13 @@ void TouchCalibration::LoadOrCalibrate(LGFX& tft, bool forceRecalibrate)
     uint16_t params[PARAM_COUNT];
 
     if (!forceRecalibrate && LoadParams(params)) {
+        Serial.print("[TouchCalibration] loaded stored params:");
+        for (size_t i = 0; i < PARAM_COUNT; i++) Serial.printf(" %u", params[i]);
+        Serial.println();
         tft.setTouchCalibrate(params);
         return;
     }
+    Serial.printf("[TouchCalibration] running interactive calibration (forced=%d)\n", forceRecalibrate);
 
     RunInteractive(tft, params);
     SaveParams(params);

@@ -110,13 +110,20 @@ private:
     void DrawAircraftDetailScreen(const Aircraft& aircraft, const AircraftRoute& route) const;
     void DrawAircraftLostScreen(const String& icao24) const;
 
-    // The aircraft-detail overlay is full-screen, so the Back button hangs off the bottom edge: at
-    // 280 in the 320-tall portrait frame, or lifted to clear the 240-tall landscape frame. Used by
-    // both the draw calls and IsBackButtonPressed() so they always agree.
-    int BackButtonY() const { return ScreenLayout::IsLandscape(tft) ? tft.height() - 24 : DETAIL_BACK_BUTTON_Y; }
+    // The aircraft-detail overlay is full-screen, so the Back button hangs off the bottom edge.
+    // Both offsets are measured up from that edge, which lands them at the values the 2.8" has
+    // always used (280 in its 320-tall portrait frame) while following the bottom of a taller
+    // panel instead of floating in the middle of it. Used by both the draw calls and
+    // IsBackButtonPressed() so they always agree.
+    int BackButtonY() const
+    {
+        return tft.height() - (ScreenLayout::IsLandscape(tft) ? DETAIL_BACK_LANDSCAPE_GAP
+                                                              : DETAIL_BACK_PORTRAIT_GAP);
+    }
 
 public:
-    static constexpr int DETAIL_BACK_BUTTON_Y = 280;
+    static constexpr int DETAIL_BACK_PORTRAIT_GAP = 40;
+    static constexpr int DETAIL_BACK_LANDSCAPE_GAP = 24;
     static constexpr int DETAIL_BACK_BUTTON_HEIGHT = 30; // generous touch target below the drawn text
 
     AircraftManager(ConfigurationWebServer& config, OpenSkyAuthTokenHandler& auth, HttpRequestManager& httpManager, LGFX& tftGfx, StatusLed& statusLed, Buzzer& speaker)

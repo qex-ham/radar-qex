@@ -16,21 +16,23 @@ constexpr int CORNER_REGION_HEIGHT = 12;
 // WeatherManager rather than by the chrome, because Draw() clears this whole strip on every repaint
 // and would otherwise wipe it.
 constexpr int BTN_X = 32;
-constexpr int BTN_Y = 292; // 2px above the temperature row: the glyph reads better lifted off the baseline
 constexpr int BTN_SIZE = 12;
+// 2px above the temperature row: the glyph reads better lifted off the baseline. Measured up from
+// the bottom edge, so it tracks the footer strip on either panel - 292 on the 2.8", as before.
+constexpr int BTN_ABOVE_BOTTOM = 28;
 
 // The drawn button is small; the touch target around it is not. 12px is far too fiddly to hit on a
-// resistive panel, so the hit box is more than twice that - and still clear of the QEX box (x>=80).
+// resistive panel, so the hit box is more than twice that - and still clear of the QEX box.
 constexpr int BTN_HIT_X = 26;
-constexpr int BTN_HIT_Y = 288;
+constexpr int BTN_HIT_ABOVE_BOTTOM = 32;
 constexpr int BTN_HIT_W = 30;
 constexpr int BTN_HIT_H = 24;
 
 // Landscape: the refresh button sits at the right end of the temperature row, in the chrome column.
-constexpr int LAND_BTN_X = ScreenLayout::Land::COL_R - BTN_SIZE;      // 306
-constexpr int LAND_BTN_Y = ScreenLayout::Land::WEATHER_TEMP_Y - 2;    // lifted 2px like the portrait one
-constexpr int LAND_BTN_HIT_X = LAND_BTN_X - 4;
-constexpr int LAND_BTN_HIT_Y = LAND_BTN_Y - 4;
+// Resolved per call rather than up front, because the column anchors are only known once
+// ScreenLayout::Initialise() has seen the panel.
+static int LandBtnX() { return ScreenLayout::Land::COL_R - BTN_SIZE; }
+static int LandBtnY() { return ScreenLayout::Land::WEATHER_TEMP_Y - 2; } // lifted 2px like the portrait one
 constexpr int LAND_BTN_HIT_W = 22;
 constexpr int LAND_BTN_HIT_H = 24;
 
@@ -160,11 +162,14 @@ void WeatherManager::ForceRefresh()
 bool WeatherManager::IsRefreshButtonPressed(int screenX, int screenY) const
 {
     if (ScreenLayout::IsLandscape(tft)) {
-        return screenX >= LAND_BTN_HIT_X && screenX <= LAND_BTN_HIT_X + LAND_BTN_HIT_W
-            && screenY >= LAND_BTN_HIT_Y && screenY <= LAND_BTN_HIT_Y + LAND_BTN_HIT_H;
+        const int hitX = LandBtnX() - 4;
+        const int hitY = LandBtnY() - 4;
+        return screenX >= hitX && screenX <= hitX + LAND_BTN_HIT_W
+            && screenY >= hitY && screenY <= hitY + LAND_BTN_HIT_H;
     }
+    const int hitY = tft.height() - BTN_HIT_ABOVE_BOTTOM;
     return screenX >= BTN_HIT_X && screenX <= BTN_HIT_X + BTN_HIT_W
-        && screenY >= BTN_HIT_Y && screenY <= BTN_HIT_Y + BTN_HIT_H;
+        && screenY >= hitY && screenY <= hitY + BTN_HIT_H;
 }
 
 // A circular arrow, at 12px: an almost-closed ring with an arrowhead at the gap. The colour is the
@@ -172,8 +177,8 @@ bool WeatherManager::IsRefreshButtonPressed(int screenX, int screenY) const
 void WeatherManager::DrawRefreshButton()
 {
     const bool landscape = ScreenLayout::IsLandscape(tft);
-    const int btnX = landscape ? LAND_BTN_X : BTN_X;
-    const int btnY = landscape ? LAND_BTN_Y : BTN_Y;
+    const int btnX = landscape ? LandBtnX() : BTN_X;
+    const int btnY = landscape ? LandBtnY() : tft.height() - BTN_ABOVE_BOTTOM;
     const int cx = btnX + BTN_SIZE / 2;
     const int cy = btnY + BTN_SIZE / 2;
 

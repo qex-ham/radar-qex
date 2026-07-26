@@ -28,8 +28,6 @@
 using Lang::Str; // the on-screen strings are looked up constantly below; T(Str::Save) reads better than Lang::T(Lang::Str::Save)
 using Lang::T;
 
-constexpr int SCREEN_SIZE = 240;
-constexpr int SCREEN_SIZE_DIV_2 = (SCREEN_SIZE / 2);
 constexpr int TITLE_TEXT_SIZE = 1;  // "Flight Tracker" header (decoupled from the others so it can shrink independently)
 constexpr int FOOTER_TEXT_SIZE = 1;
 constexpr float QEX_TEXT_SIZE = 1.5f; // 12px glyphs (8px base font); size 2 was tall enough to push the frame into the footer
@@ -45,10 +43,12 @@ constexpr int ZOOM_BUTTON_MARGIN = 2;
 constexpr float ZOOM_IN_FACTOR = 0.8f;
 constexpr float ZOOM_OUT_FACTOR = 1.25f;
 
-// WiFi-reset confirmation dialog: a modal box centred horizontally, with Cancel + OK buttons
+// WiFi-reset confirmation dialog: a modal box centred horizontally, with Cancel + OK buttons.
+// Laid out against the 240x320 portrait frame (ScreenLayout::MODAL_BASE_*) and shifted as a whole
+// on any larger panel - see WifiDialogOffX/Y below.
 constexpr int DIALOG_W = 200;
 constexpr int DIALOG_H = 100;
-constexpr int DIALOG_X = (SCREEN_SIZE - DIALOG_W) / 2;
+constexpr int DIALOG_X = (ScreenLayout::MODAL_BASE_W - DIALOG_W) / 2;
 constexpr int DIALOG_Y = 90;
 constexpr int DIALOG_BTN_W = 80;
 constexpr int DIALOG_BTN_H = 28;
@@ -58,10 +58,9 @@ constexpr int DIALOG_OK_X = DIALOG_X + DIALOG_W - DIALOG_BTN_W - 10;
 
 // Data-source settings modal, opened by tapping the QEX label. Lets the user switch the ADS-B and
 // weather APIs on-device (no browser needed), saved through the same path as the web config.
-constexpr int QEX_HIT_X = 80;   // QEX is drawn centred at (120, height-32); this is a generous box around it
-constexpr int QEX_HIT_W = 80;
-constexpr int QEX_HIT_Y = 282;
+constexpr int QEX_HIT_W = 80;   // QEX is drawn centred at (width/2, height-32); this is a generous box around it
 constexpr int QEX_HIT_H = 24;   // covers the QEX glyphs without reaching the footer/clock row below
+constexpr int QEX_HIT_ABOVE_BOTTOM = 38; // top of the box, measured up from the bottom edge
 
 constexpr int DS_X = 20;
 constexpr int DS_Y = 62;
@@ -126,16 +125,17 @@ static Rect QexHitRect()
 {
   if (ScreenLayout::IsLandscape(tft))
     return {ScreenLayout::Land::COL_CX - QEX_BTN_W / 2, ScreenLayout::Land::QEX_Y, QEX_BTN_W, ScreenLayout::Land::QEX_H};
-  return {QEX_HIT_X, QEX_HIT_Y, QEX_HIT_W, QEX_HIT_H};
+  return {(tft.width() - QEX_HIT_W) / 2, tft.height() - QEX_HIT_ABOVE_BOTTOM, QEX_HIT_W, QEX_HIT_H};
 }
 
-// The two modals keep their fixed portrait constants (DIALOG_*/DS_*) and are shifted as a whole in
-// landscape so they land centred on the 320x240 frame instead of the 240-wide portrait one. In
-// portrait these offsets are 0, so every dialog coordinate stays exactly where it was.
-static int WifiDialogOffX() { return ScreenLayout::IsLandscape(tft) ? (tft.width() - DIALOG_W) / 2 - DIALOG_X : 0; }
-static int WifiDialogOffY() { return ScreenLayout::IsLandscape(tft) ? (tft.height() - DIALOG_H) / 2 - DIALOG_Y : 0; }
-static int DsDialogOffX()   { return ScreenLayout::IsLandscape(tft) ? (tft.width() - DS_W) / 2 - DS_X : 0; }
-static int DsDialogOffY()   { return ScreenLayout::IsLandscape(tft) ? (tft.height() - DS_H) / 2 - DS_Y : 0; }
+// The two modals keep their fixed portrait constants (DIALOG_*/DS_*), which were laid out against a
+// 240x320 frame, and are shifted as a whole to suit the panel they land on. Landscape recentres them
+// outright. Portrait moves them by half the pixels the panel has over that base frame, which centres
+// them on the 3.5" and leaves every coordinate exactly where it was on the 2.8".
+static int WifiDialogOffX() { return ScreenLayout::IsLandscape(tft) ? (tft.width() - DIALOG_W) / 2 - DIALOG_X : ScreenLayout::PortraitOffX; }
+static int WifiDialogOffY() { return ScreenLayout::IsLandscape(tft) ? (tft.height() - DIALOG_H) / 2 - DIALOG_Y : ScreenLayout::PortraitOffY; }
+static int DsDialogOffX()   { return ScreenLayout::IsLandscape(tft) ? (tft.width() - DS_W) / 2 - DS_X : ScreenLayout::PortraitOffX; }
+static int DsDialogOffY()   { return ScreenLayout::IsLandscape(tft) ? (tft.height() - DS_H) / 2 - DS_Y : ScreenLayout::PortraitOffY; }
 
 WiFiManager wm;
 SdCardManager sdCardManager;
@@ -480,15 +480,31 @@ void setup()
   Theme::Initialise(configServer.GetStoredString("theme", "green"));
   Lang::Initialise(configServer.GetStoredString("language", "en"));
 
+  // Which CYD is this? Must run before tft.init(), because it bit-bangs the pins the display and
+  // touch buses are about to claim, and after sdCardManager.End(), because it borrows the SD card's
+  // chip select to park it. "board" overrides the probe for the rare panel it reads wrong.
+  {
+    const String forced = configServer.GetStoredString("board", "auto");
+    const BoardType board = forced == "28" ? BoardType::Cyd28
+                          : forced == "35" ? BoardType::Cyd35
+                          : BoardDetect::Detect();
+    if (forced != "auto") Serial.printf("[setup] board forced to %s by config\n", BoardDetect::Name(board));
+    tft.Configure(board);
+  }
+
   // initialise LGFX + screen
   tft.init();
   // portrait "usb" (0) is the default; "opposite" flips it 180 so the footer sits away from the USB
-  // connector; "landscape" rotates 90 into 320x240, where the chrome moves to an 80px right column
-  // (see ScreenLayout.h). All layout code branches on ScreenLayout::IsLandscape(tft) from here on.
+  // connector; "landscape" rotates 90, where the chrome moves to a column on the right (see
+  // ScreenLayout.h). All layout code branches on ScreenLayout::IsLandscape(tft) from here on.
   {
     const String orientation = configServer.GetStoredString("orientation", "usb");
     tft.setRotation(orientation == "opposite" ? 2 : orientation == "landscape" ? 1 : 0);
   }
+
+  // Resolves the radar square and every chrome anchor against the panel size the rotation just
+  // settled. Must precede anything that draws, and the sprite allocation below.
+  ScreenLayout::Initialise(tft);
 
   // backlight brightness (stored as a 10-100 percentage; floor at 10 so the screen never goes black)
   int brightnessPct = constrain(configServer.GetStoredString("brightness", "100").toInt(), 10, 100);
@@ -500,10 +516,57 @@ void setup()
   // hatch is reachable even when taps are landing in the wrong place.
   int32_t bootTouchX = 0, bootTouchY = 0;
   const bool touchingAtBoot = tft.getTouch(&bootTouchX, &bootTouchY);
+
   TouchCalibration::LoadOrCalibrate(tft, touchingAtBoot);
 
-  backbuffer.setColorDepth(8);
-  backbuffer.createSprite(SCREEN_SIZE, SCREEN_SIZE);
+  // The radar sprite is the single biggest allocation the firmware makes: one byte per pixel, so
+  // 57KB on the 2.8" and 102KB on the 3.5". It is taken here, before WiFi starts, while the heap is
+  // still unfragmented - but that also means it is taken before WiFi has had its share, so an
+  // over-large square would strand the radio later rather than fail here. Shrink until it fits and
+  // still leaves the radio room; the radar then just renders smaller than the panel allows.
+  {
+    // What matters is not free heap but the largest CONTIGUOUS block left over, because a TLS
+    // handshake needs 35-45KB of one. The sprite is carved out of the same big DRAM region, so
+    // every pixel it gains comes straight off the block the radio later needs: a full 320x320
+    // square on the 3.5" left only 40KB once the system was warm, and every HTTPS fetch failed
+    // with "SSL - Memory allocation failed" while free heap still read a comfortable 90KB.
+    //
+    // The floor below is measured here, cold; roughly 45KB of it is consumed later by the WiFi
+    // stack, the async web server and the fetch task.
+    constexpr size_t LARGEST_BLOCK_FLOOR = 100000;
+
+    // Never shrink below the 2.8"'s square. That board asks for exactly 240 and so can never enter
+    // the shrink path at all, which is what keeps its rendering bit-identical to what shipped.
+    constexpr int MIN_RADAR = 240;
+
+    backbuffer.setColorDepth(8);
+
+    int size = ScreenLayout::Radar;
+    while (true) {
+      if (backbuffer.createSprite(size, size)) {
+        const size_t largest = ESP.getMaxAllocHeap();
+        Serial.printf("[setup] sprite %dx%d -> largest free block %u\n", size, size, largest);
+        if (size <= MIN_RADAR || largest >= LARGEST_BLOCK_FLOOR) break;
+        backbuffer.deleteSprite();
+      }
+      if (size <= MIN_RADAR) break; // nothing left to give; a too-small square beats no radar
+      size -= 16;
+    }
+
+    if (size != ScreenLayout::Radar) {
+      Serial.printf("[setup] radar square reduced %d -> %d to leave the heap room\n", ScreenLayout::Radar, size);
+      ScreenLayout::Radar = size;
+      ScreenLayout::RadarHalf = size / 2;
+      // re-centre the smaller square in the space the chrome leaves it
+      if (!ScreenLayout::Landscape) {
+        ScreenLayout::RadarX = (tft.width() - size) / 2;
+        ScreenLayout::RadarY = ScreenLayout::PORTRAIT_HEADER_H
+                             + (tft.height() - ScreenLayout::PORTRAIT_HEADER_H - ScreenLayout::PORTRAIT_FOOTER_H - size) / 2;
+      }
+    }
+    Serial.printf("[setup] radar sprite %dx%d, %u free, largest block %u\n",
+                  size, size, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+  }
 
   ConnectToWiFi();
 
@@ -556,6 +619,7 @@ void loop()
 
   int32_t touchX = 0, touchY = 0;
   const bool touched = tft.getTouch(&touchX, &touchY);
+
 
   // rising-edge only: fires once per press, so buttons don't repeat-fire while held
   static bool touchWasDown = false;
@@ -675,30 +739,30 @@ void loop()
 
   String renderScanlines = configServer.GetStoredString("scanline");
   if (renderScanlines.isEmpty() || renderScanlines == "true") {
-        DrawScanLines(backbuffer,
-      SCREEN_SIZE_DIV_2 - 1,
-      SCREEN_SIZE_DIV_2 - 1,
-      SCREEN_SIZE_DIV_2 - 1 + (std::cos(millis() / 3000.0f) * SCREEN_SIZE_DIV_2),
-      SCREEN_SIZE_DIV_2 - 1 + (std::sin(millis() / 3000.0f) * SCREEN_SIZE_DIV_2),
-      20, 128, 5, 1, SCREEN_SIZE_DIV_2 - 1 // last arg clamps the trail to the outer ring's radius
+    const int half = ScreenLayout::RadarHalf;
+    DrawScanLines(backbuffer,
+      half - 1,
+      half - 1,
+      half - 1 + (std::cos(millis() / 3000.0f) * half),
+      half - 1 + (std::sin(millis() / 3000.0f) * half),
+      20, 128, 5, 1, half - 1 // last arg clamps the trail to the outer ring's radius
     );
   }
 
   aircraftManager.Draw(backbuffer);
 
-  // Portrait: radar square centred horizontally, below the 34px title strip. Landscape: flush to the
-  // top-left, filling the full height, with the chrome in the 80px column to its right. The chrome is
+  // Portrait: radar square centred horizontally, below the title strip. Landscape: flush to the
+  // top-left, filling the full height, with the chrome in the column to its right. The chrome is
   // drawn once (setup/DrawMainChrome) and lives outside this sprite, so it isn't overwritten.
-  const bool landscape = ScreenLayout::IsLandscape(tft);
-  const int xOffset = landscape ? 0 : (tft.width() - SCREEN_SIZE) / 2;
-  const int yOffset = landscape ? 0 : 34;
+  const int xOffset = ScreenLayout::RadarX;
+  const int yOffset = ScreenLayout::RadarY;
   backbuffer.pushSprite(xOffset, yOffset);
 
   // tap on an aircraft icon -> open the detail overlay
   if (tapped) {
     const int localX = touchX - xOffset;
     const int localY = touchY - yOffset;
-    if (localX >= 0 && localX < SCREEN_SIZE && localY >= 0 && localY < SCREEN_SIZE) {
+    if (localX >= 0 && localX < ScreenLayout::Radar && localY >= 0 && localY < ScreenLayout::Radar) {
       const Aircraft* hit = aircraftManager.FindAircraftAtPoint(localX, localY);
       if (hit != nullptr) {
         selectedIcao24 = hit->icao24;

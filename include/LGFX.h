@@ -2,18 +2,44 @@
 
 #include <LovyanGFX.hpp>
 
-// LGFX config for the ESP32-2432S028R "CYD" (Cheap Yellow Display)
-// ILI9341 320x240 LCD with XPT2046 resistive touch.
+#include "BoardType.h"
+
+// LGFX config for both "Cheap Yellow Display" boards, selected at runtime by BoardDetect:
+//
+//   ESP32-2432S028R  2.8"  ILI9341 240x320  backlight GPIO21  XPT2046 on its own HSPI bus
+//   ESP32-3248S035R  3.5"  ST7796  320x480  backlight GPIO27  XPT2046 sharing the display's bus
+//
+// The display's own SPI pins (sclk 14, mosi 13, miso 12, dc 2, cs 15) are identical on both, so
+// only the panel driver, the backlight pin and the touch bus actually move.
+//
+// Configure() must be called before init(). Both panel drivers are held as members rather than
+// allocated, which costs a few hundred bytes of BSS and buys not having to manage their lifetime.
 class LGFX : public lgfx::LGFX_Device
 {
-    lgfx::Panel_ILI9341_2 _panel;
+    lgfx::Panel_ILI9341_2 _panel28;
+    lgfx::Panel_ST7796 _panel35;
     lgfx::Bus_SPI _bus;
     lgfx::Light_PWM _light;
     lgfx::Touch_XPT2046 _touch;
 
+    BoardType _board = BoardType::Cyd28;
+
 public:
-    LGFX(void)
+    // Deliberately does NOT configure anything: Configure() must be called before init(). Setting
+    // the bus/panel/touch up for one board and then reconfiguring for the other leaves the touch
+    // controller unreadable on the 3.5" - see the note in Configure().
+    LGFX(void) = default;
+
+    BoardType Board() const { return _board; }
+
+    void Configure(BoardType board)
     {
+        _board = board;
+        const bool is35 = (board == BoardType::Cyd35);
+
+        lgfx::Panel_LCD* panel = is35 ? static_cast<lgfx::Panel_LCD*>(&_panel35)
+                                      : static_cast<lgfx::Panel_LCD*>(&_panel28);
+
         {
             auto cfg = _bus.config();
             cfg.spi_host = VSPI_HOST;
@@ -28,48 +54,55 @@ public:
             cfg.pin_miso = 12;
             cfg.pin_dc = 2;
             _bus.config(cfg);
-            _panel.setBus(&_bus);
+            panel->setBus(&_bus);
         }
         {
-            auto cfg = _panel.config();
+            auto cfg = panel->config();
             cfg.pin_cs = 15;
             cfg.pin_rst = -1;
             cfg.pin_busy = -1;
-            cfg.panel_width = 240;
-            cfg.panel_height = 320;
-            cfg.offset_rotation = 6; // ILI9341_2 variant needs this offset for correct orientation/mirroring
-            cfg.invert = true; // ILI9341_2 variant has inverted color polarity (fixes green/black showing as magenta/white)
+            cfg.panel_width = is35 ? 320 : 240;
+            cfg.panel_height = is35 ? 480 : 320;
+            // The ILI9341_2 variant on the 2.8" needs its orientation offset and has inverted colour
+            // polarity (without which green/black show up as magenta/white). The ST7796 on the 3.5"
+            // needs neither - verified on the bench, where the test card rendered correctly with
+            // both left at their defaults.
+            cfg.offset_rotation = is35 ? 0 : 6;
+            cfg.invert = !is35;
             cfg.rgb_order = false;
-            _panel.config(cfg);
+            panel->config(cfg);
         }
         {
             auto cfg = _light.config();
-            cfg.pin_bl = 21;
+            cfg.pin_bl = is35 ? 27 : 21;
             cfg.invert = false;
             cfg.freq = 44100;
             cfg.pwm_channel = 7;
             _light.config(cfg);
-            _panel.setLight(&_light);
+            panel->setLight(&_light);
         }
         {
-            // XPT2046 touch controller: separate SPI bus (HSPI) from the display's (VSPI)
+            // 2.8": the touch controller has a bus to itself (HSPI), so it never contends with the
+            // display. 3.5": it shares the display's VSPI bus, which is what bus_shared is for -
+            // LovyanGFX then serialises its transactions against the panel's.
             auto cfg = _touch.config();
             cfg.x_min = 300;
             cfg.x_max = 3900;
             cfg.y_min = 300;
             cfg.y_max = 3900;
             cfg.pin_int = 36;
-            cfg.bus_shared = false;
-            cfg.offset_rotation = 0; // adjust (0-7) if touch coordinates don't line up with the display once tested
-            cfg.spi_host = HSPI_HOST;
+            cfg.bus_shared = is35;
+            cfg.offset_rotation = 0;
             cfg.freq = 1000000;
-            cfg.pin_sclk = 25;
-            cfg.pin_mosi = 32;
-            cfg.pin_miso = 39;
+            cfg.spi_host = is35 ? VSPI_HOST : HSPI_HOST;
+            cfg.pin_sclk = is35 ? 14 : 25;
+            cfg.pin_mosi = is35 ? 13 : 32;
+            cfg.pin_miso = is35 ? 12 : 39;
             cfg.pin_cs = 33;
             _touch.config(cfg);
-            _panel.setTouch(&_touch);
+            panel->setTouch(&_touch);
         }
-        setPanel(&_panel);
+
+        setPanel(panel);
     }
 };
