@@ -22,10 +22,19 @@ def layout(w, h):
         rx = (w - radar) // 2
         ry = HEADER_H + (between - radar) // 2
 
+    col_w = w - radar
+    col_cx = radar + col_w // 2
+
+    # COL_L/COL_R bound a centred content band, not the column edges: the column only gets wide
+    # when the radar square gives up room to the heap, and the edge-anchored controls should not
+    # drift away from the text centred on COL_CX. On the 2.8" the band is the whole column.
+    band = min(col_w, 80 * h // LAND_REF_H)
+    band_x = col_cx - band // 2
+
     out = dict(landscape=landscape, Radar=radar, RadarHalf=radar // 2, RadarX=rx, RadarY=ry,
                PortraitOffX=(w - MODAL_BASE_W) // 2, PortraitOffY=(h - MODAL_BASE_H) // 2,
-               COL_X=radar, COL_W=w - radar, COL_CX=radar + (w - radar) // 2,
-               COL_L=radar + 2, COL_R=w - 2)
+               COL_X=radar, COL_W=col_w, COL_CX=col_cx,
+               COL_L=band_x + 2, COL_R=band_x + band - 2)
     for k, v in LAND_ANCHORS.items():
         out[k] = v * h // LAND_REF_H
 

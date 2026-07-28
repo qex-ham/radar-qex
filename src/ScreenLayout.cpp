@@ -34,8 +34,17 @@ void ScreenLayout::SetRadarSize(LGFX& tft, int size)
     Land::COL_X = Radar;
     Land::COL_W = w - Radar;
     Land::COL_CX = Land::COL_X + Land::COL_W / 2;
-    Land::COL_L = Land::COL_X + 2;
-    Land::COL_R = w - 2;
+
+    // COL_L/COL_R are the edges elements hang off - the wifi button on the left, the zoom buttons
+    // and the weather refresh on the right - so they bound a centred content band rather than the
+    // column itself. The column is only as wide as it is because the radar square gave up room to
+    // the heap; letting the edges follow it would drag those controls apart from the text they
+    // belong with, which are centred on COL_CX. The band scales like the vertical anchors do, so
+    // on the 2.8" (an 80px column in a 240-tall frame) it is the whole column and nothing moves.
+    const int band = Land::COL_W < Scaled(80, h) ? Land::COL_W : Scaled(80, h);
+    const int bandX = Land::COL_CX - band / 2;
+    Land::COL_L = bandX + 2;
+    Land::COL_R = bandX + band - 2;
 }
 
 void ScreenLayout::Initialise(LGFX& tft)
@@ -44,6 +53,7 @@ void ScreenLayout::Initialise(LGFX& tft)
     const int h = tft.height();
 
     Landscape = w > h;
+    StackedChromeButtons = (tft.Board() != BoardType::Cyd28);
 
     // Landscape: as tall as the screen. Portrait: as large as the width allows, unless the strips
     // above and below leave less room than that - which they never do on either panel, but the

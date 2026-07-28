@@ -37,6 +37,15 @@ namespace ScreenLayout
     constexpr int MODAL_BASE_H = 320;
 
     inline bool Landscape = false;
+
+    // Landscape only: stack the wifi and zoom buttons vertically against the screen's right edge
+    // instead of hanging one off each side of the chrome column.
+    //
+    // Keyed on the board model rather than on any measurement of the panel, because the reason the
+    // 2.8" keeps the side-by-side arrangement is not geometric - it is that its layout is already
+    // published and matching it exactly is a promise to existing users. A wider column merely made
+    // the old arrangement look stretched on the 3.5"; it did not break it.
+    inline bool StackedChromeButtons = false;
     inline int Radar = 240;      // edge of the radar square, in px
     inline int RadarHalf = 120;  // Radar / 2
     inline int RadarX = 0;       // where the sprite is pushed

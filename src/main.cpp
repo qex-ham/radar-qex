@@ -99,24 +99,46 @@ LGFX_Sprite backbuffer(&tft);
 struct Rect { int x, y, w, h; };
 static bool InRect(int px, int py, const Rect& r) { return InRect(px, py, r.x, r.y, r.w, r.h); }
 
+// Landscape on the 3.5" stacks wifi/zoom-in/zoom-out into one strip against the screen's right
+// edge (see ScreenLayout::StackedChromeButtons). The chrome column there is wide enough that
+// hanging one button off each side left them stranded away from the text they belong with.
+constexpr int CHROME_EDGE_MARGIN = 2;
+constexpr int CHROME_STACK_GAP = 10;  // between every button in the stacked strip
+constexpr int ZOOM_BUTTON_GAP = 2;    // the tight zoom-in/zoom-out pairing everywhere else
+
 static Rect WifiButtonRect()
 {
-  if (ScreenLayout::IsLandscape(tft))
+  if (ScreenLayout::IsLandscape(tft)) {
+    if (ScreenLayout::StackedChromeButtons)
+      return {tft.width() - CHROME_EDGE_MARGIN - WIFI_BUTTON_SIZE, ScreenLayout::Land::WIFI_Y,
+              WIFI_BUTTON_SIZE, WIFI_BUTTON_SIZE};
     return {ScreenLayout::Land::COL_L, ScreenLayout::Land::WIFI_Y, WIFI_BUTTON_SIZE, WIFI_BUTTON_SIZE};
+  }
   return {WIFI_BUTTON_MARGIN, WIFI_BUTTON_MARGIN, WIFI_BUTTON_SIZE, WIFI_BUTTON_SIZE};
 }
 
 static Rect ZoomInRect()
 {
-  if (ScreenLayout::IsLandscape(tft))
+  if (ScreenLayout::IsLandscape(tft)) {
+    if (ScreenLayout::StackedChromeButtons) {
+      // centred on the wifi button above it, so the strip reads as one column of controls
+      const Rect w = WifiButtonRect();
+      return {w.x + (WIFI_BUTTON_SIZE - ZOOM_BUTTON_SIZE) / 2, w.y + WIFI_BUTTON_SIZE + CHROME_STACK_GAP,
+              ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE};
+    }
     return {ScreenLayout::Land::COL_R - ZOOM_BUTTON_SIZE, ScreenLayout::Land::WIFI_Y, ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE};
+  }
   return {tft.width() - ZOOM_BUTTON_MARGIN - ZOOM_BUTTON_SIZE, ZOOM_BUTTON_MARGIN, ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE};
 }
 
 static Rect ZoomOutRect()
 {
-  Rect z = ZoomInRect();
-  return {z.x, z.y + ZOOM_BUTTON_SIZE + 2, ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE};
+  const Rect z = ZoomInRect();
+  // The stacked strip spaces all three buttons evenly; everywhere else zoom-in and zoom-out stay
+  // tightly paired, which is the spacing the 2.8" ships with.
+  const bool stacked = ScreenLayout::IsLandscape(tft) && ScreenLayout::StackedChromeButtons;
+  return {z.x, z.y + ZOOM_BUTTON_SIZE + (stacked ? CHROME_STACK_GAP : ZOOM_BUTTON_GAP),
+          ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE};
 }
 
 // QEX tap target. Portrait keeps the original generous 80px box around the framed label; landscape
