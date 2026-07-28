@@ -48,6 +48,12 @@ namespace ScreenLayout
     // radar sprite is created.
     void Initialise(LGFX& tft);
 
+    // Re-places the radar square, and the chrome that abuts it, for a square of `size`. Call this
+    // if the sprite ends up smaller than Initialise() asked for - the heap can refuse the ideal
+    // size (see setup()), and the chrome column has to follow the square rather than sit where the
+    // original size would have put it, or a gap opens between them.
+    void SetRadarSize(LGFX& tft, int size);
+
     inline bool IsLandscape(LGFX& tft) { return tft.width() > tft.height(); }
 
     // The chrome column used in landscape, with vertical anchors laid out top -> bottom. Kept here

@@ -10,6 +10,34 @@ namespace
     int Scaled(int y, int height) { return y * height / LAND_REFERENCE_H; }
 }
 
+void ScreenLayout::SetRadarSize(LGFX& tft, int size)
+{
+    const int w = tft.width();
+    const int h = tft.height();
+
+    Radar = size;
+    RadarHalf = size / 2;
+
+    if (Landscape) {
+        // Flush to the left, centred in whatever height the square does not fill. At the natural
+        // size that is the full height, so this is the same flush-top-left placement the 2.8" has
+        // always had; it only ever moves when the heap forced a smaller square.
+        RadarX = 0;
+        RadarY = (h - size) / 2;
+    } else {
+        RadarX = (w - size) / 2;
+        RadarY = PORTRAIT_HEADER_H + (h - PORTRAIT_HEADER_H - PORTRAIT_FOOTER_H - size) / 2;
+    }
+
+    // The chrome column abuts the square, so it has to follow it. Anchoring the column to the
+    // panel width instead would leave a gap the width of whatever the heap took away.
+    Land::COL_X = Radar;
+    Land::COL_W = w - Radar;
+    Land::COL_CX = Land::COL_X + Land::COL_W / 2;
+    Land::COL_L = Land::COL_X + 2;
+    Land::COL_R = w - 2;
+}
+
 void ScreenLayout::Initialise(LGFX& tft)
 {
     const int w = tft.width();
@@ -17,32 +45,22 @@ void ScreenLayout::Initialise(LGFX& tft)
 
     Landscape = w > h;
 
+    // Landscape: as tall as the screen. Portrait: as large as the width allows, unless the strips
+    // above and below leave less room than that - which they never do on either panel, but the
+    // min() keeps the square from overrunning the chrome if the strips are ever retuned.
+    int natural;
     if (Landscape) {
-        Radar = h;
-        RadarX = 0;
-        RadarY = 0;
+        natural = h;
     } else {
-        // The square is as large as the width allows, unless the strips above and below leave less
-        // room than that - which they never do on either panel, but the min() keeps the square from
-        // ever overrunning the chrome if the strips are retuned.
         const int between = h - PORTRAIT_HEADER_H - PORTRAIT_FOOTER_H;
-        Radar = w < between ? w : between;
-        RadarX = (w - Radar) / 2;
-        RadarY = PORTRAIT_HEADER_H + (between - Radar) / 2;
+        natural = w < between ? w : between;
     }
-
-    RadarHalf = Radar / 2;
+    SetRadarSize(tft, natural);
 
     // Portrait modals keep the size they were drawn at and move by half the extra pixels, which
     // leaves them centred on a bigger panel and exactly where they were on the 2.8".
     PortraitOffX = (w - MODAL_BASE_W) / 2;
     PortraitOffY = (h - MODAL_BASE_H) / 2;
-
-    Land::COL_X = Radar;
-    Land::COL_W = w - Radar;
-    Land::COL_CX = Land::COL_X + Land::COL_W / 2;
-    Land::COL_L = Land::COL_X + 2;
-    Land::COL_R = w - 2;
 
     Land::WIFI_Y = Scaled(4, h);
     Land::TITLE_Y = Scaled(34, h);

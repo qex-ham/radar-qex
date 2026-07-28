@@ -555,14 +555,9 @@ void setup()
 
     if (size != ScreenLayout::Radar) {
       Serial.printf("[setup] radar square reduced %d -> %d to leave the heap room\n", ScreenLayout::Radar, size);
-      ScreenLayout::Radar = size;
-      ScreenLayout::RadarHalf = size / 2;
-      // re-centre the smaller square in the space the chrome leaves it
-      if (!ScreenLayout::Landscape) {
-        ScreenLayout::RadarX = (tft.width() - size) / 2;
-        ScreenLayout::RadarY = ScreenLayout::PORTRAIT_HEADER_H
-                             + (tft.height() - ScreenLayout::PORTRAIT_HEADER_H - ScreenLayout::PORTRAIT_FOOTER_H - size) / 2;
-      }
+      // Re-places the square AND the chrome column that abuts it. Moving only the square would
+      // leave the column where the full-size one would have ended, opening a gap between them.
+      ScreenLayout::SetRadarSize(tft, size);
     }
     Serial.printf("[setup] radar sprite %dx%d, %u free, largest block %u\n",
                   size, size, ESP.getFreeHeap(), ESP.getMaxAllocHeap());

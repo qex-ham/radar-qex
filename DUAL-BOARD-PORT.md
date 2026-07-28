@@ -91,8 +91,9 @@ of 42996 and still succeeded. That narrow pre-existing margin is why the bigger 
 
 All on the **3.5"**, which only ever ran in portrait:
 
-1. **Landscape (480x320)** — the path with the most new logic: 160px chrome column, all vertical
-   anchors scaled by `height/240`. Neither board has exercised 3.5"-landscape.
+1. **Landscape (480x320)** — the path with the most new logic: chrome column roughly double the
+   width, all vertical anchors scaled by `height/240`. Neither board has exercised 3.5"-landscape;
+   the 2.8" only proves the identity case, where that scale factor is exactly 1.
 2. **Orientation `opposite`** (rotation 180).
 3. **Aircraft detail overlay** — never opened on the 3.5". This is where the one bug found by
    inspection lived (`BackButtonY()` was hardcoded to 280, a 320-tall value; now measured up from
@@ -100,7 +101,13 @@ All on the **3.5"**, which only ever ran in portrait:
 4. **The two modals** on a 480-tall panel — the WiFi-reset dialog and the QEX data-source picker,
    which rely on the `PortraitOffX/Y` shift. Written, never seen drawn.
 
-Item 3 is the reason to take this list seriously: absolute anchors survived a deliberate sweep once
+**Two defects in these paths have already been found by inspection alone, and neither fix has run
+on hardware:** the detail overlay's Back button (item 3), and the sprite-shrink path, which used to
+re-place the radar square only in portrait — in landscape the chrome column stayed anchored to the
+full-size square, so the heap-forced shrink from 320 to 272 would have opened a 48px black gap
+between the radar and the column. `ScreenLayout::SetRadarSize()` now moves both together.
+
+That is the reason to take this list seriously: absolute anchors survived a deliberate sweep once
 already, so assume more may be hiding in paths nobody has opened.
 
 ## Open decisions
