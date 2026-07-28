@@ -15,17 +15,19 @@ void SdCardManager::Initialise()
 
 // Frees the VSPI bus, which the display (LGFX) claims in tft.init() straight afterwards.
 //
-// This runs unconditionally, including when no card was found. SD.begin() brings the VSPI bus up
-// (on its own pins, 18/19/23) BEFORE it discovers there is nothing to mount, and a failed begin()
-// still leaves it up - so gating the release on `available` leaks the bus in exactly the case
-// where nothing was gained by claiming it.
+// SPI.end() is here because the SD library never undoes its own SPI.begin(). SDFS::begin() brings
+// the bus up (on the card's pins, 18/19/23) before it knows whether there is a card at all, and no
+// path gives it back: the mount-failure branch unwinds only the card (sdcard_unmount/uninit), and
+// even a successful SD.end() does the same two calls and stops there. So this runs unconditionally
+// - the bus is left claimed whether or not a card was ever found.
 //
-// On the 2.8" that leak was invisible: its touch controller has HSPI to itself, so a stale VSPI
-// configuration could not reach it, and the display only ever writes. On the 3.5" the touch shares
-// VSPI with the display, and the leak left the bus's MISO input still routed to GPIO19 instead of
-// GPIO12 - the panel drew perfectly and every touch read came back from a floating pin.
+// This is housekeeping, not a fix for any observed fault. It was written while chasing the 3.5"
+// touch bug and then cleared as a suspect: the real cause was a detection probe leaving the
+// XPT2046's PENIRQ disabled (see BoardDetect). It is kept because on the 3.5" the display, the
+// touch controller and the SD card all share VSPI, and leaving a second owner believing it holds
+// the bus is worth avoiding there even without a symptom to point at.
 void SdCardManager::End()
 {
     SD.end();
-    SPI.end(); // SD.end() only tears the bus down when it believes it owns it
+    SPI.end();
 }

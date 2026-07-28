@@ -114,13 +114,18 @@ path that has not been opened.
 
 ## Open decisions
 
-- **`SdCardManager::End()`** now tears the bus down unconditionally instead of only when a card was
-  found (`SD.begin()` brings VSPI up before discovering there is nothing to mount, and a failed
-  begin still leaves it up). This was investigated as a suspect for the 3.5" touch bug and was
-  **not** the cause. It has since run on a 2.8" with a card present and behaved correctly, but it
-  remains a behaviour change in already-shipped code — first thing to revert for a minimal diff.
 - **The `board` override has no UI.** `main.cpp` reads the key but no field was added to the config
   web form, so nobody can actually set it. Either add the field or delete the dead path.
+
+## Settled
+
+- **`SdCardManager::End()` keeps its unconditional teardown.** Reading the library settled it:
+  `SDFS::begin()` calls `SPI.begin()` before it knows whether a card exists, and nothing in the
+  library ever undoes it — the mount-failure branch unwinds only the card, and a successful
+  `SD.end()` does the same two calls and stops. `SPI.end()` here is the only thing that returns the
+  bus. It is housekeeping rather than a fix: it was a suspect for the 3.5" touch bug and was
+  cleared (the cause was PENIRQ, see BoardDetect). Kept because on the 3.5" the display, touch and
+  SD all share VSPI, and it is the configuration verified on both boards.
 
 ## Known issues, not addressed
 
