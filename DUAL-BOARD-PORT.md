@@ -152,6 +152,12 @@ Structurally nothing changes — it stays one binary and one install button.
 
 - [x] Exercise every 3.5" path on hardware, and re-check the 2.8" afterwards
 - [x] Settle the open decisions (see Settled above)
+- [ ] Announce the 3.5" on the install page — `docs/index.html` still says
+      `ESP32-2432S028R (CYD)` in the footer and never mentions the 3.5" anywhere, so a 3.5" owner
+      has no way to know the firmware serves them. Left alone until release on purpose: v1.19 is
+      live and really is 2.8"-only, so claiming otherwise now would be false.
+- [ ] Same in `PUBLIC_README` inside `release.py` ("para a placa **ESP32 CYD** (ESP32-2432S028R)"),
+      which is regenerated on every release
 - [ ] Bump `include/Version.h`
 - [ ] Rebuild and refresh `docs/*.bin`, `docs/manifest.json`, `docs/version.json` via `release.py`
       (which lives **outside** the repo on purpose)
