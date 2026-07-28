@@ -87,28 +87,30 @@ of 42996 and still succeeded. That narrow pre-existing margin is why the bigger 
   240x240, stored calibration still valid, screen confirmed visually identical to v1.18/v1.19.
   Backed up and restored byte-for-byte; that board is back on **v1.18**, what it actually ran.
 
-### ❗ Not yet tested — resume here
+### Every path has now run on hardware
 
-All on the **3.5"**, which only ever ran in portrait:
+The 3.5" was taken through all of it: **portrait**, **landscape (480x320)**, **orientation
+`opposite`**, the **aircraft detail overlay**, and **both modals** (WiFi reset and the QEX
+data-source picker). Touch confirmed hitting its targets in each, including after the 180° flip.
 
-1. **Landscape (480x320)** — the path with the most new logic: chrome column roughly double the
-   width, all vertical anchors scaled by `height/240`. Neither board has exercised 3.5"-landscape;
-   the 2.8" only proves the identity case, where that scale factor is exactly 1.
-2. **Orientation `opposite`** (rotation 180).
-3. **Aircraft detail overlay** — never opened on the 3.5". This is where the one bug found by
-   inspection lived (`BackButtonY()` was hardcoded to 280, a 320-tall value; now measured up from
-   the bottom edge). **That fix is committed but has never run on hardware.**
-4. **The two modals** on a 480-tall panel — the WiFi-reset dialog and the QEX data-source picker,
-   which rely on the `PortraitOffX/Y` shift. Written, never seen drawn.
+The 2.8" was then re-flashed and re-checked, because the landscape work landed two commits after
+its first validation: detection still reports `absent -> Cyd28`, geometry is still `320x240
+landscape, radar 240px at (0,0)`, the sprite never enters the shrink path, and the chrome buttons
+are confirmed still side by side rather than stacked. Restored to v1.18 byte-for-byte afterwards.
 
-**Two defects in these paths have already been found by inspection alone, and neither fix has run
-on hardware:** the detail overlay's Back button (item 3), and the sprite-shrink path, which used to
-re-place the radar square only in portrait — in landscape the chrome column stayed anchored to the
-full-size square, so the heap-forced shrink from 320 to 272 would have opened a 48px black gap
-between the radar and the column. `ScreenLayout::SetRadarSize()` now moves both together.
+**Three defects were found by reading the code rather than by running it**, which is worth
+remembering the next time this port is extended:
 
-That is the reason to take this list seriously: absolute anchors survived a deliberate sweep once
-already, so assume more may be hiding in paths nobody has opened.
+1. The detail overlay's Back button was pinned to `y=280`, a 320-tall value that would have floated
+   mid-screen on the 3.5".
+2. The sprite-shrink path re-placed the square only in portrait, so in landscape the chrome column
+   stayed anchored to the full-size square — the heap-forced 320→272 shrink would have opened a
+   48px black gap. `ScreenLayout::SetRadarSize()` now moves square and column together.
+3. `COL_L`/`COL_R` were the column's own edges, which stranded the wifi, zoom and weather-refresh
+   controls at the far sides of a column that is only wide because the radar gave up room.
+
+Absolute anchors survived a deliberate sweep more than once here. Assume more are hiding in any
+path that has not been opened.
 
 ## Open decisions
 
@@ -137,7 +139,7 @@ already, so assume more may be hiding in paths nobody has opened.
 
 Structurally nothing changes — it stays one binary and one install button.
 
-- [ ] Finish the untested 3.5" paths above
+- [x] Exercise every 3.5" path on hardware, and re-check the 2.8" afterwards
 - [ ] Settle the two open decisions
 - [ ] Bump `include/Version.h`
 - [ ] Rebuild and refresh `docs/*.bin`, `docs/manifest.json`, `docs/version.json` via `release.py`
