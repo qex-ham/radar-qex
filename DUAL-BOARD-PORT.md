@@ -112,12 +112,18 @@ remembering the next time this port is extended:
 Absolute anchors survived a deliberate sweep more than once here. Assume more are hiding in any
 path that has not been opened.
 
-## Open decisions
-
-- **The `board` override has no UI.** `main.cpp` reads the key but no field was added to the config
-  web form, so nobody can actually set it. Either add the field or delete the dead path.
-
 ## Settled
+
+- **The `board` override now has a UI.** "Display board" in the config form, defaulting to automatic
+  detection. Adding a field means touching seven places, not one: the HTML, the GET handler's read,
+  the template lambda's capture list, its placeholder branches, the `/save` write, the JSON export
+  and `SaveSourceSelection()`. The last two matter most — `SaveSourceSelection()` re-stages the
+  entire config when the on-device QEX modal saves, and the JSON export is what reaches the SD card,
+  so a key missing from either is silently dropped rather than merely unsaved. The read path needs
+  nothing: `GetStoredString()` looks keys up generically in NVS or the cached SD JSON.
+  Verified on hardware: with the override set, the `[BoardDetect] wiring...` probe line disappears
+  from the boot log entirely, which is the proof that detection is bypassed rather than merely
+  agreed with.
 
 - **`SdCardManager::End()` keeps its unconditional teardown.** Reading the library settled it:
   `SDFS::begin()` calls `SPI.begin()` before it knows whether a card exists, and nothing in the
@@ -145,7 +151,7 @@ path that has not been opened.
 Structurally nothing changes — it stays one binary and one install button.
 
 - [x] Exercise every 3.5" path on hardware, and re-check the 2.8" afterwards
-- [ ] Settle the two open decisions
+- [x] Settle the open decisions (see Settled above)
 - [ ] Bump `include/Version.h`
 - [ ] Rebuild and refresh `docs/*.bin`, `docs/manifest.json`, `docs/version.json` via `release.py`
       (which lives **outside** the repo on purpose)

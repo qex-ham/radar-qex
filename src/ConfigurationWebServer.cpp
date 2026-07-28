@@ -253,6 +253,22 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span title="The firmware works out which board it is running on at boot and almost always gets it right. Only override this if the screen comes up blank, scrambled or the wrong size - and reboot after saving.">Display board:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="board" value="auto" %BOARD_AUTO% class="accent-green-500">
+                        <span>Detect automatically</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="board" value="28" %BOARD_28% class="accent-green-500">
+                        <span>Force 2.8"</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="board" value="35" %BOARD_35% class="accent-green-500">
+                        <span>Force 3.5"</span>
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
                     <span>Screen brightness:</span>
                     <input
                         name="brightness"
@@ -481,6 +497,7 @@ void ConfigurationWebServer::Initialise() {
         const String theme = GetStoredString("theme", "green");
         const String language = GetStoredString("language", "en");
         const String orientation = GetStoredString("orientation", "usb");
+        const String board = GetStoredString("board", "auto");
         const String brightness = GetStoredString("brightness", "100");
         const String activeStorage = GetActiveStorageLocation();
         const bool sdAvailable = sdCardManager.IsAvailable();
@@ -511,7 +528,7 @@ void ConfigurationWebServer::Initialise() {
         AsyncWebServerResponse* response = request->beginResponse(
             200, "text/html",
             (const uint8_t*)CONFIG_HTML, sizeof(CONFIG_HTML) - 1,
-            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, soundEnabled, volume, tone, theme, language, orientation, brightness, activeStorage, sdAvailable, wifiNetworksHtml]
+            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, soundEnabled, volume, tone, theme, language, orientation, board, brightness, activeStorage, sdAvailable, wifiNetworksHtml]
             (const String& var) -> String {
                 if (var == "LATITUDE")       return latitude;
                 if (var == "LONGITUDE")      return longitude;
@@ -543,6 +560,9 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "ORIENT_USB")      return orientation == "usb" ? "checked" : ""; // portrait, USB side is the default
                 if (var == "ORIENT_OPPOSITE") return orientation == "opposite" ? "checked" : "";
                 if (var == "ORIENT_LANDSCAPE") return orientation == "landscape" ? "checked" : "";
+                if (var == "BOARD_AUTO")      return board == "28" || board == "35" ? "" : "checked"; // auto-detect is the default
+                if (var == "BOARD_28")        return board == "28" ? "checked" : "";
+                if (var == "BOARD_35")        return board == "35" ? "checked" : "";
                 if (var == "BRIGHTNESS")      return brightness;
                 if (var == "STORAGE_INTERNAL") return activeStorage == "internal" ? "checked" : "";
                 if (var == "STORAGE_SD")       return activeStorage == "sd" ? "checked" : "";
@@ -612,6 +632,7 @@ void ConfigurationWebServer::Initialise() {
         prefs.putString("theme", FieldOrDefault("theme"));
         prefs.putString("language", FieldOrDefault("language"));
         prefs.putString("orientation", FieldOrDefault("orientation"));
+        prefs.putString("board", FieldOrDefault("board"));
         prefs.putString("brightness", FieldOrDefault("brightness"));
         prefs.putString("scanline", request->hasParam("scanline", true) ? "true" : "false");
         prefs.putString("triangle", request->hasParam("triangle", true) ? "true" : "false");
@@ -722,6 +743,7 @@ bool ConfigurationWebServer::FlushNvsConfigToSd()
     doc["theme"] = prefs.getString("theme", "green");
     doc["language"] = prefs.getString("language", "en");
     doc["orientation"] = prefs.getString("orientation", "usb");
+    doc["board"] = prefs.getString("board", "auto");
     doc["brightness"] = prefs.getString("brightness", "100");
     doc["scanline"] = prefs.getString("scanline", "true");
     doc["triangle"] = prefs.getString("triangle", "true");
@@ -762,6 +784,7 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     const String theme         = GetStoredString("theme", "green");
     const String language      = GetStoredString("language", "en");
     const String orientation   = GetStoredString("orientation", "usb");
+    const String board         = GetStoredString("board", "auto");
     const String brightness    = GetStoredString("brightness", "100");
     const String scanline      = GetStoredString("scanline", "true");
     const String triangle      = GetStoredString("triangle", "true");
@@ -786,6 +809,7 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     prefs.putString("theme", theme);
     prefs.putString("language", language);
     prefs.putString("orientation", orientation);
+    prefs.putString("board", board);
     prefs.putString("brightness", brightness);
     prefs.putString("scanline", scanline);
     prefs.putString("triangle", triangle);
