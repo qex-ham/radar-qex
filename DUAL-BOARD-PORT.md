@@ -155,7 +155,7 @@ Structurally nothing changes — it stays one binary and one install button.
 - [ ] Bump `include/Version.h`
 - [ ] Rebuild and refresh `docs/*.bin`, `docs/manifest.json`, `docs/version.json` via `release.py`
       (which lives **outside** the repo on purpose)
-- [ ] Mention 3.5" support in `README.md`
+- [x] Mention 3.5" support in `README.md`
 
 ## Bench workflow
 

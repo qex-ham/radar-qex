@@ -37,5 +37,18 @@ Projeto PlatformIO. Abra a pasta [`micro-radar-cyd`](.) e rode `pio run -t uploa
 
 ## Hardware
 
-ESP32-2432S028R ("Cheap Yellow Display") — ESP32 com tela ILI9341 320x240 e toque resistivo. Um
-alto-falante de 8Ω no conector JST habilita os beeps (opcional).
+Roda em duas placas da família "Cheap Yellow Display", com o **mesmo firmware**:
+
+| Placa | Tela | Controlador |
+|---|---|---|
+| ESP32-2432S028R | 2.8", 240x320 | ILI9341 + toque resistivo XPT2046 |
+| ESP32-3248S035R | 3.5", 320x480 | ST7796 + toque resistivo XPT2046 |
+
+Não há binário separado nem opção a escolher na instalação: o firmware identifica a placa sozinho
+no boot. Se por algum motivo errar, dá para forçar o modelo em **Display board**, na configuração
+web.
+
+Só a variante **R** (toque resistivo) da 3.5" é suportada. A variante C usa um toque capacitivo
+GT911, que não está implementado.
+
+Um alto-falante de 8Ω no conector JST habilita os beeps (opcional), nas duas placas.
