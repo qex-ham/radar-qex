@@ -25,6 +25,7 @@ Ou baixe o instalador offline para Windows na mesma página.
 - Origem e destino do voo na tela de detalhes (toque num avião)
 - Clima ao vivo (**OpenWeatherMap** ou **Open-Meteo**) e relógio
 - Contorno da cidade desenhado no radar, com cache no cartão SD
+- Unidades **métricas** (km/h, m, km) ou **aeronáuticas** (kt, ft, NM, ft/min)
 - Temas **verde** e **vermelho**
 - Interface em **português**, **inglês** e **italiano**
 - Aviso sonoro (beep) para avião novo e emergência, com volume e tom ajustáveis

@@ -4,6 +4,7 @@
 #include "Language.h"
 #include "Theme.h"
 #include "ScreenLayout.h"
+#include "Units.h"
 
 using Lang::Str;
 using Lang::T;
@@ -554,16 +555,16 @@ void AircraftManager::DrawRadarCircles(LGFX_Sprite& backbuffer) const
     drawRing(midRadius, Theme::Primary(64));
     drawRing(innerRadius, Theme::Primary(32));
 
-    // ring distance legends (km): each ring's pixel radius is a fraction of OUTER,
-    // which represents the configured `rad` (degrees) - convert using ~111.32km/deg latitude.
-    // Recomputed every frame, so they track AdjustZoom() live.
+    // ring distance legends: each ring's pixel radius is a fraction of OUTER, which represents the
+    // configured `rad` (degrees) - convert using ~111.32km/deg latitude, then let Units render it in
+    // whichever system the user picked. Recomputed every frame, so they track AdjustZoom() live.
     constexpr float KM_PER_DEGREE = 111.32f;
     backbuffer.setTextSize(1);
     backbuffer.setTextColor(lgfx::color888(255, 255, 0)); // QEX yellow
     const int kmLabelX = CENTRE + 8; // just right of the vertical crosshair, clear of the N/S letters
-    backbuffer.drawString(String((outerRadius / (float)OUTER) * rad * KM_PER_DEGREE, 1) + "km", kmLabelX, CENTRE - outerRadius);
-    backbuffer.drawString(String((midRadius / (float)OUTER) * rad * KM_PER_DEGREE, 1) + "km", kmLabelX, CENTRE - midRadius);
-    backbuffer.drawString(String((innerRadius / (float)OUTER) * rad * KM_PER_DEGREE, 1) + "km", kmLabelX, CENTRE - innerRadius);
+    backbuffer.drawString(Units::Distance((outerRadius / (float)OUTER) * rad * KM_PER_DEGREE), kmLabelX, CENTRE - outerRadius);
+    backbuffer.drawString(Units::Distance((midRadius / (float)OUTER) * rad * KM_PER_DEGREE), kmLabelX, CENTRE - midRadius);
+    backbuffer.drawString(Units::Distance((innerRadius / (float)OUTER) * rad * KM_PER_DEGREE), kmLabelX, CENTRE - innerRadius);
 
     // N-S and O-L crosshair through the centre
     backbuffer.drawLine(CENTRE, 0, CENTRE, ScreenLayout::Radar - 1, Theme::Primary(96));
@@ -716,10 +717,10 @@ void AircraftManager::DrawAircraftDetailScreen(const Aircraft& aircraft, const A
 
     drawField("Longitude", String(aircraft.longitude, 6));
     drawField("Latitude", String(aircraft.latitude, 6));
-    drawField(T(Str::BaroAlt), String(aircraft.baroAltitude) + " m");
-    drawField(T(Str::Velocity), String(aircraft.velocity * 3.6f) + " km/h");
+    drawField(T(Str::BaroAlt), Units::Altitude(aircraft.baroAltitude, " "));
+    drawField(T(Str::Velocity), Units::Speed(aircraft.velocity, " "));
     drawField(T(Str::Track), String(aircraft.trueTrack) + " deg");
-    drawField(T(Str::VertRate), String(aircraft.verticalRate) + " m/s");
+    drawField(T(Str::VertRate), Units::VerticalRate(aircraft.verticalRate, " "));
     drawField("Squawk", aircraft.squawk);
     drawField(T(Str::Category), aircraft.category);
 
@@ -803,8 +804,8 @@ void AircraftManager::DrawAircraftInfo(LGFX_Sprite& backbuffer, int x, int y, co
     backbuffer.setTextSize(1);
     backbuffer.setTextColor(AircraftColor(tracked));
     backbuffer.drawString(tracked.state.callsign, x + 5, y + 5);
-    backbuffer.drawString(String(tracked.state.velocity * 3.6f) + "km/h", x + 5, y + 5 + lineHeight);
-    backbuffer.drawString(String(tracked.state.baroAltitude) + "m", x + 5, y + 5 + lineHeight * 2);
+    backbuffer.drawString(Units::Speed(tracked.state.velocity), x + 5, y + 5 + lineHeight);
+    backbuffer.drawString(Units::Altitude(tracked.state.baroAltitude), x + 5, y + 5 + lineHeight * 2);
 
     if (IsEmergencySquawk(tracked.state.squawk))
         backbuffer.drawString(tracked.state.squawk, x + 5, y + 5 + lineHeight * 3);

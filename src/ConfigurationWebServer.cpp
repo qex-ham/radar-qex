@@ -253,6 +253,18 @@ static const char CONFIG_HTML[] PROGMEM = R"(
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                    <span title="Aviation units are what the cockpit reads: knots, feet, nautical miles and feet per minute. Temperature stays in Celsius either way - that is the aviation standard too.">Units:</span>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="units" value="metric" %UNITS_METRIC% class="accent-green-500">
+                        <span>Metric (km/h, m, km)</span>
+                    </label>
+                    <label class="flex items-center gap-1">
+                        <input type="radio" name="units" value="aviation" %UNITS_AVIATION% class="accent-green-500">
+                        <span>Aviation (kt, ft, NM)</span>
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
                     <span title="The firmware works out which board it is running on at boot and almost always gets it right. Only override this if the screen comes up blank, scrambled or the wrong size - and reboot after saving.">Display board:</span>
                     <label class="flex items-center gap-1">
                         <input type="radio" name="board" value="auto" %BOARD_AUTO% class="accent-green-500">
@@ -498,6 +510,7 @@ void ConfigurationWebServer::Initialise() {
         const String language = GetStoredString("language", "en");
         const String orientation = GetStoredString("orientation", "usb");
         const String board = GetStoredString("board", "auto");
+        const String units = GetStoredString("units", "metric");
         const String brightness = GetStoredString("brightness", "100");
         const String activeStorage = GetActiveStorageLocation();
         const bool sdAvailable = sdCardManager.IsAvailable();
@@ -528,7 +541,7 @@ void ConfigurationWebServer::Initialise() {
         AsyncWebServerResponse* response = request->beginResponse(
             200, "text/html",
             (const uint8_t*)CONFIG_HTML, sizeof(CONFIG_HTML) - 1,
-            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, soundEnabled, volume, tone, theme, language, orientation, board, brightness, activeStorage, sdAvailable, wifiNetworksHtml]
+            [latitude, longitude, radius, tzOffset, footer, dataSource, openskyClientId, openskySecret, owmKey, weatherSource, windFormat, scanlineEnabled, infoTextEnabled, triangleEnabled, cityMapEnabled, soundEnabled, volume, tone, theme, language, orientation, board, units, brightness, activeStorage, sdAvailable, wifiNetworksHtml]
             (const String& var) -> String {
                 if (var == "LATITUDE")       return latitude;
                 if (var == "LONGITUDE")      return longitude;
@@ -563,6 +576,8 @@ void ConfigurationWebServer::Initialise() {
                 if (var == "BOARD_AUTO")      return board == "28" || board == "35" ? "" : "checked"; // auto-detect is the default
                 if (var == "BOARD_28")        return board == "28" ? "checked" : "";
                 if (var == "BOARD_35")        return board == "35" ? "checked" : "";
+                if (var == "UNITS_METRIC")    return units == "aviation" ? "" : "checked"; // metric is the default
+                if (var == "UNITS_AVIATION")  return units == "aviation" ? "checked" : "";
                 if (var == "BRIGHTNESS")      return brightness;
                 if (var == "STORAGE_INTERNAL") return activeStorage == "internal" ? "checked" : "";
                 if (var == "STORAGE_SD")       return activeStorage == "sd" ? "checked" : "";
@@ -633,6 +648,7 @@ void ConfigurationWebServer::Initialise() {
         prefs.putString("language", FieldOrDefault("language"));
         prefs.putString("orientation", FieldOrDefault("orientation"));
         prefs.putString("board", FieldOrDefault("board"));
+        prefs.putString("units", FieldOrDefault("units"));
         prefs.putString("brightness", FieldOrDefault("brightness"));
         prefs.putString("scanline", request->hasParam("scanline", true) ? "true" : "false");
         prefs.putString("triangle", request->hasParam("triangle", true) ? "true" : "false");
@@ -744,6 +760,7 @@ bool ConfigurationWebServer::FlushNvsConfigToSd()
     doc["language"] = prefs.getString("language", "en");
     doc["orientation"] = prefs.getString("orientation", "usb");
     doc["board"] = prefs.getString("board", "auto");
+    doc["units"] = prefs.getString("units", "metric");
     doc["brightness"] = prefs.getString("brightness", "100");
     doc["scanline"] = prefs.getString("scanline", "true");
     doc["triangle"] = prefs.getString("triangle", "true");
@@ -785,6 +802,7 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     const String language      = GetStoredString("language", "en");
     const String orientation   = GetStoredString("orientation", "usb");
     const String board         = GetStoredString("board", "auto");
+    const String units         = GetStoredString("units", "metric");
     const String brightness    = GetStoredString("brightness", "100");
     const String scanline      = GetStoredString("scanline", "true");
     const String triangle      = GetStoredString("triangle", "true");
@@ -810,6 +828,7 @@ void ConfigurationWebServer::SaveSourceSelection(const String& dataSource, const
     prefs.putString("language", language);
     prefs.putString("orientation", orientation);
     prefs.putString("board", board);
+    prefs.putString("units", units);
     prefs.putString("brightness", brightness);
     prefs.putString("scanline", scanline);
     prefs.putString("triangle", triangle);

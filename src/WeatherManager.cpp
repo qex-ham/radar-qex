@@ -3,6 +3,7 @@
 #include "Language.h"
 #include "Theme.h"
 #include "ScreenLayout.h"
+#include "Units.h"
 #include <ArduinoJson.h>
 
 constexpr int FOOTER_Y_OFFSET = 14; // px above the bottom edge, matches the footer text baseline in main.cpp
@@ -207,7 +208,7 @@ void WeatherManager::Draw()
     const String windDir = windAsCardinal
         ? String(CardinalPoint(windDirectionDeg))
         : String((int)roundf(windDirectionDeg)) + "deg";
-    const String windText = windDir + " " + String((int)roundf(windSpeedKmh)) + "km/h";
+    const String windText = windDir + " " + Units::WindSpeed(windSpeedKmh);
 
     if (ScreenLayout::IsLandscape(tft)) {
         using namespace ScreenLayout::Land;

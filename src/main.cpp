@@ -19,6 +19,7 @@
 #include "UpdateChecker.h"
 #include "WiFiNetworkStore.h"
 #include "Language.h"
+#include "Units.h"
 #include "Version.h"
 #include "DrawHelpers.h"
 #include "models/Aircraft.h"
@@ -501,6 +502,7 @@ void setup()
   // is the first thing drawn, and it already paints in themed colours
   Theme::Initialise(configServer.GetStoredString("theme", "green"));
   Lang::Initialise(configServer.GetStoredString("language", "en"));
+  Units::Initialise(configServer.GetStoredString("units", "metric"));
 
   // Which CYD is this? Must run before tft.init(), because it bit-bangs the pins the display and
   // touch buses are about to claim, and after sdCardManager.End(), because it borrows the SD card's
