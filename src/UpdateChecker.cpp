@@ -12,8 +12,13 @@ using Lang::Str;
 using Lang::T;
 
 namespace {
-    constexpr const char* VERSION_URL = "https://rodrigoux.github.io/radar-qex-install/version.json";
-    constexpr const char* INSTALL_URL = "rodrigoux.github.io/radar-qex-install";
+    // O projeto passou a viver na organizacao qex-ham; rodrigoux.github.io continua publicado como
+    // espelho e NAO PODE SAIR DO AR. Este endereco vai compilado dentro do binario, entao toda
+    // placa gravada ate a v1.20 vai consultar o endereco antigo para sempre - ela nao tem como
+    // saber da mudanca justamente porque e por aqui que ela ficaria sabendo de qualquer coisa.
+    // O release.py publica nos dois destinos (PUBLIC_TARGETS), o que mantem os dois validos.
+    constexpr const char* VERSION_URL = "https://qex-ham.github.io/radar-qex-install/version.json";
+    constexpr const char* INSTALL_URL = "qex-ham.github.io/radar-qex-install";
 
     // the notice waits for a tap, but a device can perfectly well boot with nobody in front of it -
     // so it also dismisses itself rather than sitting there forever
@@ -108,7 +113,7 @@ void UpdateChecker::DrawNoticeScreen(const String& notes)
     tft.drawCentreString(T(Str::DownloadAt), centreX, y);
     y += 14;
     tft.setTextColor(lgfx::color888(255, 255, 0));
-    tft.drawCentreString(INSTALL_URL, centreX, y); // 37 chars at size 1 = 222px, fits the 240px screen
+    tft.drawCentreString(INSTALL_URL, centreX, y); // 35 chars at size 1 = 210px, fits the 240px screen
 
     tft.drawRect(btnX, btnY, BTN_W, BTN_H, Theme::Primary(200));
     tft.setTextSize(2);
