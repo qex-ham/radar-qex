@@ -14,7 +14,7 @@ relógio.
 
 Grave o firmware direto pelo navegador, sem VSCode nem PlatformIO:
 
-👉 **https://rodrigoux.github.io/radar-qex-install/**
+👉 **https://qex-ham.github.io/radar-qex-install/**
 
 Ou baixe o instalador offline para Windows na mesma página.
 

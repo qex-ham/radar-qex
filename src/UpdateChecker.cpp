@@ -12,11 +12,14 @@ using Lang::Str;
 using Lang::T;
 
 namespace {
-    // O projeto passou a viver na organizacao qex-ham; rodrigoux.github.io continua publicado como
-    // espelho e NAO PODE SAIR DO AR. Este endereco vai compilado dentro do binario, entao toda
-    // placa gravada ate a v1.20 vai consultar o endereco antigo para sempre - ela nao tem como
-    // saber da mudanca justamente porque e por aqui que ela ficaria sabendo de qualquer coisa.
-    // O release.py publica nos dois destinos (PUBLIC_TARGETS), o que mantem os dois validos.
+    // O projeto passou a viver na organizacao qex-ham a partir da v1.21. O antigo
+    // rodrigoux.github.io parou de receber versoes e agora serve so um aviso de mudanca.
+    //
+    // Este endereco vai COMPILADO dentro do binario, entao nenhuma placa gravada ate a v1.20
+    // aprende sozinha o endereco novo - ela continua perguntando no antigo, que responde v1.20, e
+    // conclui que esta atualizada para sempre. Isso foi aceito de propósito: sao poucos usuarios e
+    // eles sao avisados por WhatsApp. Quem estiver <= 1.20 tem de reinstalar pelo endereco novo uma
+    // vez; dai em diante volta a se atualizar sozinha.
     constexpr const char* VERSION_URL = "https://qex-ham.github.io/radar-qex-install/version.json";
     constexpr const char* INSTALL_URL = "qex-ham.github.io/radar-qex-install";
 
