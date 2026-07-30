@@ -47,6 +47,7 @@ namespace Lang {
         ResetWifiTitle,
         ResetWifiLine1,
         ResetWifiLine2,
+        ResetWifiForgetAll, // checkbox: also clear the remembered-network list, not just the portal's
 
         // new-firmware notice
         NewVersion,

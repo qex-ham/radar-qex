@@ -21,7 +21,8 @@ namespace Lang {
 
                 "Data sources", "Aircraft (ADS-B):", "Weather:", "Cancel", "Save",
 
-                "Reset WiFi network?", "Erases the saved network", "and restarts the device.",
+                "Reconnect WiFi?", "Restarts and reconnects.", "Ticked: password needed.",
+                "Forget all networks",
 
                 "NEW VERSION", "You have v", "Download at:",
 
@@ -36,7 +37,8 @@ namespace Lang {
 
                 "Fontes de dados", "Avioes (ADS-B):", "Tempo:", "Cancelar", "Salvar",
 
-                "Resetar rede WiFi?", "Apaga a rede salva e", "reinicia o dispositivo.",
+                "Reconectar WiFi?", "Reinicia e reconecta.", "Marcado: pedira a senha.",
+                "Esquecer todas as redes",
 
                 "NOVA VERSAO", "Voce tem a v", "Baixe em:",
 
@@ -51,7 +53,8 @@ namespace Lang {
 
                 "Origini dati", "Aerei (ADS-B):", "Meteo:", "Annulla", "Salva",
 
-                "Azzerare rete WiFi?", "Cancella la rete salvata", "e riavvia il dispositivo.",
+                "Riconnettere WiFi?", "Riavvia e riconnette.", "Spuntato: serve la password.",
+                "Dimentica tutte le reti",
 
                 "NUOVA VERSIONE", "Hai la v", "Scarica su:",
 

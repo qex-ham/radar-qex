@@ -73,6 +73,21 @@ bool WiFiNetworkStore::Forget(const String& ssid)
     return false;
 }
 
+void WiFiNetworkStore::ForgetAll()
+{
+    networks.clear();
+
+    // Removes the blob instead of saving an empty "[]". Load() can't tell the two apart - a missing
+    // key and an empty list both leave the vector empty - and dropping the entry means the passwords
+    // stop existing in flash rather than being overwritten in place.
+    Preferences prefs;
+    prefs.begin(NVS_NAMESPACE, false);
+    prefs.remove(NVS_KEY);
+    prefs.end();
+
+    Serial.println("[WiFiNetworkStore] Forgot every saved network.");
+}
+
 void WiFiNetworkStore::Save() const
 {
     // One blob, not a key per field. NVS is a log-structured store: rewriting many separate keys

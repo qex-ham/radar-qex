@@ -48,7 +48,7 @@ constexpr float ZOOM_OUT_FACTOR = 1.25f;
 // Laid out against the 240x320 portrait frame (ScreenLayout::MODAL_BASE_*) and shifted as a whole
 // on any larger panel - see WifiDialogOffX/Y below.
 constexpr int DIALOG_W = 200;
-constexpr int DIALOG_H = 100;
+constexpr int DIALOG_H = 122; // was 100; the "forget all networks" row needed a line of its own
 constexpr int DIALOG_X = (ScreenLayout::MODAL_BASE_W - DIALOG_W) / 2;
 constexpr int DIALOG_Y = 90;
 constexpr int DIALOG_BTN_W = 80;
@@ -56,6 +56,16 @@ constexpr int DIALOG_BTN_H = 28;
 constexpr int DIALOG_BTN_Y = DIALOG_Y + DIALOG_H - DIALOG_BTN_H - 10;
 constexpr int DIALOG_CANCEL_X = DIALOG_X + 10;
 constexpr int DIALOG_OK_X = DIALOG_X + DIALOG_W - DIALOG_BTN_W - 10;
+
+// "Forget all networks" checkbox, between the message and the buttons. The box itself is 12px, far
+// smaller than a fingertip, so the hit target is the whole row - box and label together - and it is
+// taller than the box on both sides.
+constexpr int DIALOG_CHK_SIZE = 12;
+constexpr int DIALOG_CHK_X = DIALOG_X + 12;
+constexpr int DIALOG_CHK_Y = DIALOG_Y + 58;
+constexpr int DIALOG_CHK_HIT_H = 22;
+constexpr int DIALOG_CHK_HIT_Y = DIALOG_CHK_Y + DIALOG_CHK_SIZE / 2 - DIALOG_CHK_HIT_H / 2;
+constexpr int DIALOG_CHK_HIT_W = DIALOG_W - 24;
 
 // Data-source settings modal, opened by tapping the QEX label. Lets the user switch the ADS-B and
 // weather APIs on-device (no browser needed), saved through the same path as the web config.
@@ -189,6 +199,10 @@ String selectedIcao24;
 String pendingDataSource;
 String pendingWeatherSource;
 
+// the WiFi-reset dialog's checkbox. Reset to false every time the dialog opens: wiping the whole
+// remembered-network list is the wider of the two actions, so it is opted into per use, never sticky.
+bool pendingForgetAllNetworks = false;
+
 // set by WiFiManager's save-config callback when the setup portal stores new credentials, so
 // setup() can restart afterwards (see the note where autoConnect() is called)
 bool wifiPortalSavedConfig = false;
@@ -318,6 +332,17 @@ void DrawWifiResetDialog()
   tft.setTextColor(Theme::Primary(160));
   tft.drawCentreString(T(Str::ResetWifiLine1), cx, DIALOG_Y + oy + 30);
   tft.drawCentreString(T(Str::ResetWifiLine2), cx, DIALOG_Y + oy + 42);
+
+  // Opt-in to the wider reset. OK alone runs wm.resetSettings(), which clears only the credential
+  // the captive portal wrote - the remembered-network list survives, so the device reconnects on the
+  // next boot instead of coming up in setup mode. Ticking this clears that list too.
+  const int chkY = DIALOG_CHK_Y + oy;
+  tft.drawRect(DIALOG_CHK_X + ox, chkY, DIALOG_CHK_SIZE, DIALOG_CHK_SIZE, Theme::Primary(200));
+  if (pendingForgetAllNetworks)
+    tft.fillRect(DIALOG_CHK_X + ox + 3, chkY + 3, DIALOG_CHK_SIZE - 6, DIALOG_CHK_SIZE - 6, Theme::Primary(200));
+  tft.setTextColor(Theme::Primary(160));
+  tft.drawString(T(Str::ResetWifiForgetAll), DIALOG_CHK_X + ox + DIALOG_CHK_SIZE + 6,
+                 chkY + (DIALOG_CHK_SIZE - tft.fontHeight()) / 2);
 
   const int btnTextOffsetY = (DIALOG_BTN_H - tft.fontHeight()) / 2;
 
@@ -669,7 +694,17 @@ void loop()
         && touchX >= DIALOG_CANCEL_X + ox && touchX <= DIALOG_CANCEL_X + ox + DIALOG_BTN_W
         && touchY >= DIALOG_BTN_Y + oy && touchY <= DIALOG_BTN_Y + oy + DIALOG_BTN_H;
 
+    // the checkbox row toggles and repaints the dialog, exactly like the data-source modal's chips
+    if (tapped && InRect(touchX, touchY, DIALOG_CHK_X + ox, DIALOG_CHK_HIT_Y + oy,
+                         DIALOG_CHK_HIT_W, DIALOG_CHK_HIT_H)) {
+      pendingForgetAllNetworks = !pendingForgetAllNetworks;
+      DrawWifiResetDialog();
+      return;
+    }
+
     if (onOk) {
+      // order matters only in that both must happen before the restart; neither depends on the other
+      if (pendingForgetAllNetworks) wifiStore.ForgetAll();
       wm.resetSettings();
       ESP.restart();
     } else if (onCancel) {
@@ -711,6 +746,7 @@ void loop()
 
   // WiFi reset button -> ask for confirmation before wiping the saved network
   if (tapped && InRect(touchX, touchY, WifiButtonRect())) {
+    pendingForgetAllNetworks = false; // starts unticked every time; see the declaration
     currentScreen = ScreenState::ConfirmWifiReset;
     DrawWifiResetDialog();
     return;

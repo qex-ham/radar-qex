@@ -37,6 +37,12 @@ public:
     void Remember(const String& ssid, const String& password);
     bool Forget(const String& ssid);
 
+    // Drops every remembered network at once. Exists for the on-screen WiFi reset: wm.resetSettings()
+    // clears only the credential the captive portal wrote, so without this the device finds this list
+    // intact on the next boot and reconnects instead of coming up in setup mode. Opt-in behind the
+    // dialog's checkbox - see DrawWifiResetDialog().
+    void ForgetAll();
+
     [[nodiscard]] const std::vector<Network>& Networks() const { return networks; }
     [[nodiscard]] bool IsEmpty() const { return networks.empty(); }
 
