@@ -765,6 +765,7 @@ bool ConfigurationWebServer::FlushNvsConfigToSd()
     doc["scanline"] = prefs.getString("scanline", "true");
     doc["triangle"] = prefs.getString("triangle", "true");
     doc["infotext"] = prefs.getString("infotext", "true");
+    doc["citymap"] = prefs.getString("citymap", "true");
     doc["sound"] = prefs.getString("sound", "true");
     doc["volume"] = prefs.getString("volume", "30");
     doc["tone"] = prefs.getString("tone", "2200");
