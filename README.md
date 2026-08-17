@@ -53,3 +53,5 @@ Só a variante **R** (toque resistivo) da 3.5" é suportada. A variante C usa um
 GT911, que não está implementado.
 
 Um alto-falante de 8Ω no conector JST habilita os beeps (opcional), nas duas placas.
+
+Versao CYD por [Adib](https://abidcg.blogspot.com/2026/07/micro-radar-cyd.html?m=1) · projeto original por [Anthony Sturdy](https://github.com/AnthonySturdy/micro-radar)
